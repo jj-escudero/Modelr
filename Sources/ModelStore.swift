@@ -15,7 +15,7 @@ enum ModelStore {
     static var modelsRoot: URL {
         let base = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Modelr/models", isDirectory: true)
+            .appendingPathComponent("Modelr-Multiview/models", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }
@@ -64,7 +64,8 @@ enum ModelStore {
     /// nil unless the model is fully installed.
     static func shapeWeightsFile(for model: ShapeModel) -> URL? {
         guard isInstalled(model.modelID) else { return nil }
-        return installDir(for: model.modelID).appendingPathComponent("model.fp16.safetensors")
+        let relative = model == .multiview ? "hunyuan3d-dit-v2-mv/model.fp16.safetensors" : "model.fp16.safetensors"
+        return installDir(for: model.modelID).appendingPathComponent(relative)
     }
 
     /// The weights root handed to the vendored `PaintPipeline`. The pipeline

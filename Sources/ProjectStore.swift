@@ -27,7 +27,7 @@ final class ProjectStore {
     init(rootDir: URL? = nil) {
         self.rootDir = rootDir ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Modelr", isDirectory: true)
+            .appendingPathComponent("Modelr-Multiview", isDirectory: true)
         try? FileManager.default.createDirectory(at: projectsDir, withIntermediateDirectories: true)
         load()
     }
@@ -47,6 +47,31 @@ final class ProjectStore {
     }
 
     func inputVersion(_ id: Project.ID) -> Int { inputVersions[id] ?? 0 }
+
+    func multiviewURL(_ view: String, for project: Project) -> URL? {
+        guard let name = project.multiViewImagesRaw?[view] else { return nil }
+        let url = folder(for: project.id).appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func setMultiviewImage(_ image: NSImage, view: String, for id: Project.ID) {
+        guard ["left", "back", "right"].contains(view),
+              let i = projects.firstIndex(where: { $0.id == id }), let data = image.pngData() else { return }
+        do {
+            let dir = folder(for: id)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let name = "view_\(view).png"
+            try data.write(to: dir.appendingPathComponent(name), options: .atomic)
+            var views = projects[i].multiViewImagesRaw ?? [:]; views[view] = name
+            projects[i].multiViewImagesRaw = views
+            inputVersions[id, default: 0] += 1
+            save()
+        } catch { importErrors[id] = "Couldn't import \(view) view: \(error.localizedDescription)" }
+    }
+    func setMultiviewImage(fromURL url: URL, view: String, for id: Project.ID) {
+        guard let image = NSImage(contentsOf: url) else { importErrors[id] = "Couldn't read image."; return }
+        setMultiviewImage(image, view: view, for: id)
+    }
 
     private func clearInputFiles(in folderURL: URL) {
         let fm = FileManager.default
@@ -154,7 +179,7 @@ final class ProjectStore {
         func fileNames(_ gen: Generation) -> [String] {
             [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName,
              gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName]
-                .compactMap { $0 }.filter { !$0.isEmpty }
+                .compactMap { $0 }.filter { !$0.isEmpty } + Array((gen.multiViewImagesRaw ?? [:]).values)
         }
         // Paint versions share their input/source/mask snapshots with the shape they
         // textured — never delete a file a surviving generation still references.
@@ -203,6 +228,15 @@ final class ProjectStore {
             projects[i].inputImageName = "input.png"
         } else {
             projects[i].inputImageName = nil   // snapshot missing → no working input
+        }
+        if let views = gen.multiViewImagesRaw {
+            var restored: [String: String] = [:]
+            for (view, name) in views {
+                let dest = dir.appendingPathComponent("view_\(view).png")
+                try? fm.removeItem(at: dest)
+                if (try? fm.copyItem(at: dir.appendingPathComponent(name), to: dest)) != nil { restored[view] = dest.lastPathComponent }
+            }
+            projects[i].multiViewImagesRaw = restored
         }
         inputVersions[id, default: 0] += 1
         save()
@@ -456,6 +490,7 @@ final class ProjectStore {
         let genID: UUID
         let mesh: URL
         let input: URL
+        let extraViews: [String: URL]
         let source: URL?
         let mask: URL?
         let settings: RunSettings
@@ -469,6 +504,7 @@ final class ProjectStore {
         case projectMissing
         case noInputImage
         case noShapeMesh
+        case missingViews
         case snapshotFailed(String)
 
         var errorDescription: String? {
@@ -476,6 +512,7 @@ final class ProjectStore {
             case .projectMissing: return "The project no longer exists."
             case .noInputImage: return "Add an image first."
             case .noShapeMesh: return "Generate a shape before painting."
+            case .missingViews: return "Add the left, back and right images first."
             case .snapshotFailed(let what): return "Couldn't snapshot \(what) for this run."
             }
         }
@@ -489,6 +526,13 @@ final class ProjectStore {
         }
         guard let image = imageURL(for: project) else { throw StagingError.noInputImage }
         let settings = project.resolvedSettings
+        var sourceViews: [String: URL] = [:]
+        if settings.model == .multiview {
+            for view in ["left", "back", "right"] {
+                guard let url = multiviewURL(view, for: project) else { throw StagingError.missingViews }
+                sourceViews[view] = url
+            }
+        }
 
         let genID = UUID()
         let dir = folder(for: id)
@@ -500,6 +544,18 @@ final class ProjectStore {
             try FileManager.default.copyItem(at: image, to: genInput)
         } catch {
             throw StagingError.snapshotFailed("the input image")
+        }
+
+        var extraViews: [String: URL] = [:]
+        do {
+            for (view, input) in sourceViews {
+                let dest = dir.appendingPathComponent("gen_\(genID.uuidString)_\(view).png")
+                try FileManager.default.copyItem(at: input, to: dest)
+                extraViews[view] = dest
+            }
+        } catch {
+            for url in [genInput] + Array(extraViews.values) { try? FileManager.default.removeItem(at: url) }
+            throw StagingError.snapshotFailed("the multiview images")
         }
 
         // Snapshot the source + mask too, so this version's image can be re-edited.
@@ -520,7 +576,7 @@ final class ProjectStore {
 
         clearStreamFiles(for: id)
         return StagedShapeRun(project: id, genID: genID, mesh: output, input: genInput,
-                              source: genSource, mask: genMask, settings: settings,
+                              extraViews: extraViews, source: genSource, mask: genMask, settings: settings,
                               seed: settings.seed ?? UInt64.random(in: 0..<UInt64(UInt32.max)),
                               removeBackground: project.removeBackground, startedAt: Date())
     }
@@ -539,7 +595,7 @@ final class ProjectStore {
             return "The model didn't produce a valid mesh."
         }
         let s = staged.settings
-        let gen = Generation(id: staged.genID, createdAt: staged.startedAt,
+        var gen = Generation(id: staged.genID, createdAt: staged.startedAt,
                              modelRaw: s.model.rawValue, quantRaw: s.quant.rawValue,
                              steps: s.steps, removeBackground: staged.removeBackground,
                              meshFileName: staged.mesh.lastPathComponent,
@@ -549,6 +605,7 @@ final class ProjectStore {
                              seedRaw: staged.seed,
                              sourceFileName: staged.source?.lastPathComponent,
                              maskFileName: staged.mask?.lastPathComponent)
+        gen.multiViewImagesRaw = staged.extraViews.mapValues { $0.lastPathComponent }
         projects[i].generations.append(gen)
         projects[i].selectedGenerationID = gen.id
         projects[i].outputMeshName = nil
@@ -561,6 +618,7 @@ final class ProjectStore {
         for url in [staged.mesh, staged.input, staged.source, staged.mask].compactMap({ $0 }) {
             try? FileManager.default.removeItem(at: url)
         }
+        for url in staged.extraViews.values { try? FileManager.default.removeItem(at: url) }
         clearStreamFiles(for: staged.project)
     }
 
@@ -779,6 +837,7 @@ final class ProjectStore {
             guard let items = try? fm.contentsOfDirectory(atPath: dir.path) else { continue }
             var referenced = Set<String>()
             for gen in project.generations {
+                referenced.formUnion((gen.multiViewImagesRaw ?? [:]).values)
                 for name in [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName,
                              gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName]
                     .compactMap({ $0 }).filter({ !$0.isEmpty }) {

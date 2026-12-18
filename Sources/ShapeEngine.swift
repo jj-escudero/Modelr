@@ -38,7 +38,7 @@ final class ShapeEngine {
     /// Mirrors the old `GenerationService.run` contract: callbacks may arrive on a
     /// background queue; the caller hops to the main actor.
     @discardableResult
-    func generate(imageURL: URL, output: URL, weightsURL: URL, quantize: Int,
+    func generate(imageURL: URL, extraViews: [String: URL] = [:], output: URL, weightsURL: URL, quantize: Int,
                   steps: Int, guidance: Float, resolution: Int, seed: UInt64,
                   onProgress: @escaping (String, String?, Double?) -> Void,
                   onPreview: @escaping (URL) -> Void,
@@ -73,16 +73,32 @@ final class ShapeEngine {
 
             let dir = output.deletingLastPathComponent()
             var previewIdx = 0
-            let mesh = gen.generate(image: cg, steps: steps, guidance: guidance, seed: seed,
-                                    resolution: resolution, octree: true,
-                                    isCancelled: { run.cancelled },
-                                    onPreview: { m in
-                                        let u = dir.appendingPathComponent("preview_\(previewIdx).mesh")
-                                        previewIdx += 1
-                                        try? ShapeMeshWriter.writeMesh(m, to: u)
-                                        onPreview(u)
-                                    }) { p in
+            let preview: (Mesh) -> Void = { m in
+                let u = dir.appendingPathComponent("preview_\(previewIdx).mesh")
+                previewIdx += 1
+                try? ShapeMeshWriter.writeMesh(m, to: u)
+                onPreview(u)
+            }
+            let progress: (ShapeGenerator.Progress) -> Void = { p in
                 onProgress(p.stage, nil, Double(p.fraction))
+            }
+            let mesh: Mesh?
+            if !extraViews.isEmpty {
+                guard gen.supportsMultiview else { onFinish(.failure("The selected checkpoint is not multiview.")); return }
+                var views: [ShapeGenerator.View: CGImage] = [.front: cg]
+                for (key, view) in [("left", ShapeGenerator.View.left), ("back", .back), ("right", .right)] {
+                    guard let url = extraViews[key], let image = Self.loadCGImage(url) else {
+                        onFinish(.failure("Couldn't read the \(key) image.")); return
+                    }
+                    views[view] = image
+                }
+                mesh = gen.generate(views: views, steps: steps, guidance: guidance, seed: seed,
+                                    resolution: resolution, octree: true, isCancelled: { run.cancelled },
+                                    onPreview: preview, onProgress: progress)
+            } else {
+                mesh = gen.generate(image: cg, steps: steps, guidance: guidance, seed: seed,
+                                    resolution: resolution, octree: true, isCancelled: { run.cancelled },
+                                    onPreview: preview, onProgress: progress)
             }
 
             if run.cancelled { onFinish(.failure("Cancelled")); return }

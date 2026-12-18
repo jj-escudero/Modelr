@@ -336,6 +336,7 @@ final class AppRuntime {
         var run: ShapeEngine.Run!
         run = shapeEngine.generate(
             imageURL: staged.input,
+            extraViews: staged.extraViews,
             output: staged.mesh,
             weightsURL: weights,
             quantize: staged.settings.quant.flag,

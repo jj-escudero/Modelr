@@ -79,6 +79,50 @@ struct ProjectDetailView: View {
     }
 
     private var imagePane: some View {
+        Group {
+            if project.shapeModel == .multiview {
+                multiviewPane
+            } else {
+                singleImagePane
+            }
+        }
+    }
+
+    private var multiviewPane: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Four reference views").font(.headline)
+                Spacer()
+                Text("Use cropped or transparent images").font(.caption).foregroundStyle(.secondary)
+            }.padding(.horizontal, 18).padding(.top, 14)
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { multiviewSlot("Front", key: "front"); multiviewSlot("Left", key: "left") }
+                GridRow { multiviewSlot("Back", key: "back"); multiviewSlot("Right", key: "right") }
+            }
+        }
+    }
+
+    private func multiviewSlot(_ title: String, key: String) -> some View {
+        VStack(spacing: 0) {
+            Text(title).font(.caption.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 18)
+            ImageDropView(imageURL: key == "front" ? store.imageURL(for: project) : store.multiviewURL(key, for: project),
+                          reloadKey: store.inputVersion(project.id)) { dropped in
+                if key == "front" {
+                    switch dropped {
+                    case .url(let url): store.setImage(fromURL: url, for: project.id)
+                    case .image(let image): store.setImage(image, for: project.id)
+                    }
+                } else {
+                    switch dropped {
+                    case .url(let url): store.setMultiviewImage(fromURL: url, view: key, for: project.id)
+                    case .image(let image): store.setMultiviewImage(image, view: key, for: project.id)
+                    }
+                }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var singleImagePane: some View {
         ZStack(alignment: .topTrailing) {
             ImageDropView(imageURL: store.imageURL(for: project),
                           reloadKey: store.inputVersion(project.id)) { dropped in
@@ -291,8 +335,7 @@ struct ProjectDetailView: View {
     // MARK: - install-state gates (§4.9 weightsMissing / §5 edge states)
 
     private var anyShapeModelInstalled: Bool {
-        runtime.state.installState(.shapeSmall).isInstalled
-            || runtime.state.installState(.shapeLarge).isInstalled
+        runtime.state.installState(project.shapeModel.modelID).isInstalled
     }
     private var anyPaintModelInstalled: Bool {
         runtime.state.installState(.paintSmall).isInstalled

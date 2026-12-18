@@ -3,7 +3,7 @@ import Foundation
 /// The shape checkpoint to generate with (DESIGN.md §2): Small = 2mini (0.6B,
 /// 30-step CFG), Large = 2.0-turbo (1.1B distilled, 8-step consistency).
 enum ShapeModel: String, CaseIterable, Identifiable {
-    case small, large
+    case small, large, multiview
 
     var id: String { rawValue }
 
@@ -11,6 +11,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return "Small"
         case .large: return "Large"
+        case .multiview: return "Multiview"
         }
     }
 
@@ -18,6 +19,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return "2mini · 0.6B · fastest"
         case .large: return "2.0 turbo · 1.1B · best detail"
+        case .multiview: return "Hunyuan3D-2mv · 4 views"
         }
     }
 
@@ -25,6 +27,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return .shapeSmall
         case .large: return .shapeLarge
+        case .multiview: return .shapeMultiview
         }
     }
 
@@ -33,6 +36,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return 30
         case .large: return 8
+        case .multiview: return 30
         }
     }
 
@@ -42,6 +46,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch legacyRaw {
         case "small", "mini", "miniTurbo": self = .small
         case "large", "standard", "standardTurbo": self = .large
+        case "multiview": self = .multiview
         default: self = .small
         }
     }
@@ -137,7 +142,7 @@ enum QualityPreset: String, CaseIterable, Identifiable {
     func steps(for model: ShapeModel) -> Int {
         let index = Self.ordered.firstIndex(of: self) ?? 2
         switch model {
-        case .small: return [12, 20, 30, 40, 50][index]
+        case .small, .multiview: return [12, 20, 30, 40, 50][index]
         case .large: return [4, 6, 8, 10, 12][index]
         }
     }
@@ -252,6 +257,7 @@ struct Project: Identifiable, Codable, Hashable {
     let id: UUID
     var name: String
     var createdAt: Date
+    var multiViewImagesRaw: [String: String]?
     var sourceImageName: String?   // the original imported image
     var inputImageName: String?    // processed image fed to the model (e.g. bg-removed)
     var outputMeshName: String?    // legacy single output (migrated into generations)
@@ -416,6 +422,7 @@ struct Generation: Identifiable, Codable, Hashable {
     var seedRaw: UInt64? = nil          // the seed this run actually used
     var sourceFileName: String? = nil   // original image snapshot (for re-editing)
     var maskFileName: String? = nil     // mask snapshot (nil if no background removal)
+    var multiViewImagesRaw: [String: String]? = nil
     var paintedMeshFileName: String? = nil    // (legacy) textured .tmesh
     var paintedTextureFileName: String? = nil // for a paint version: the baked albedo/base-color
     var paintedMRFileName: String? = nil      // for a PBR version: the metallic-roughness map
