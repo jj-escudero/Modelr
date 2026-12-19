@@ -27,6 +27,12 @@ In the Shape settings popover:
 - **Bake from high-detail mesh**: new capped shapes keep the original dense mesh in history. Painting uses the dense surface for control images, with shared cameras and a visibility-aware view-space transfer to the simplified UV mesh; the export remains at or below its cap. Existing capped generations without a saved dense mesh need regeneration for this mode, but can still use reference projection. The options are enabled by default and can be disabled independently.
 - The untextured and textured versions are saved separately. The viewport and version history show triangle counts; texture failure does not erase the committed shape.
 
+## texture an existing mesh
+
+Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh and supports one front reference plus up to five optional orthographic references. Paint uses the selected RGB/PBR model and the same projection workflow; changing the input images and painting again creates a new version without regenerating or modifying the source. When projection is enabled use transparent cutouts (disable it for ordinary opaque image conditioning).
+
+In Paint settings, **Preserve original UVs** uses a usable 0–1 UV atlas as supplied (no xatlas re-unwrap); use a non-overlapping atlas. Otherwise Modelr creates new UVs. Imported meshes are not decimated unless **Limit triangles** is enabled; simplification uses new UVs and can bake from the original mesh. UVs, geometry and reference snapshots are versioned separately. Import currently supports static triangulated single-object/single-primitive GLBs (node transforms are baked into positions) and OBJ triangles/quads. Existing materials are replaced rather than edited; UV seam vertices can be split on OBJ import, normals are rebuilt, and rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
+
 ## architecture!!
 
 modelr is a simple app, but a lot of time went into designing a nice architecture for it, since generation, downloading, and painting take a lot of time, everything is designed to be responsive, including cancellations, no hung processes 😁. modelr is built around a single pure reducer: `reduce(state, event) -> (state', [Effect])`,

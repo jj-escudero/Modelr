@@ -84,7 +84,8 @@ enum SmokeRunner {
         let pipe = PaintPipeline(weightsRoot: "", tex: 128, superRes: false)
         // Preserve the original four-view behavior, and independently exercise both
         // optional cameras (top-only, bottom-only, then all six).
-        for optional in [[], ["top"], ["bottom"], ["top", "bottom"]] {
+        let combinations: [[String]] = env["MODELR_SMOKE_IMPORTED_UV"] == "1" ? [] : [[], ["top"], ["bottom"], ["top", "bottom"]]
+        for optional in combinations {
             let selected = refs.filter { !["top", "bottom"].contains($0.key) || optional.contains($0.key) }
             guard let r = try pipe.projectRGB(mesh: low, denseMesh: high, referencePaths: selected),
                   r.faces.count == f.count else { throw fail("Projection did not preserve the low-poly face count") }
@@ -109,6 +110,28 @@ enum SmokeRunner {
             }
             log("Projection \(suffix): dense \(high.faceCount) → low \(low.faceCount) triangles, color pixels \(hits)")
         }
+        // Existing UV layout: bake a single reference while retaining all input
+        // vertex/face/UV arrays byte-for-byte, including UV seam duplicates.
+        var existingVertices: [Float] = [], existingFaces: [UInt32] = [], existingUV: [Float] = []
+        for i in stride(from: 0, to: f.count, by: 3) {
+            let face = i/3, base = UInt32(existingVertices.count/3)
+            let x = Float(face % 4) * 0.25 + 0.02, y = Float(face / 4) / 3 + 0.02
+            for j in 0..<3 {
+                let v0 = Int(f[i+j])*3
+                existingVertices += Array(v[v0..<v0+3])
+            }
+            existingFaces += [base,base+1,base+2]
+            existingUV += [x,y, x+0.20,y, x,y+0.26]
+        }
+        let existing = LoadedMesh(vertices: existingVertices, faces: existingFaces, uvs: existingUV)
+        guard let front = refs["front"],
+              let painted = try pipe.projectRGB(mesh: existing, referencePaths: ["front": front]),
+              painted.vertices == existingVertices, painted.faces == existingFaces, painted.uvs == existingUV else {
+            throw fail("Imported UVs or geometry were changed")
+        }
+        try painted.albedoPNG.write(to: outDir.appendingPathComponent("projection-preserved-uv.png"))
+        log("Projection imported UV: one reference, \(painted.faces.count / 3) unchanged triangles, exact UV coordinates")
+
     }
 
     // MARK: - main walk

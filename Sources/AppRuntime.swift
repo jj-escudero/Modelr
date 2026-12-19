@@ -120,7 +120,7 @@ final class AppRuntime {
     // MARK: - UI conveniences
 
     func requestGenerate(_ id: Project.ID) {
-        guard let project = store.project(id), !state.paintState(id).isRunning else { return }
+        guard let project = store.project(id), !project.isImportedMesh, !state.paintState(id).isRunning else { return }
         if project.autoPaint && !state.installState(project.resolvedPaintSettings.model.modelID).isInstalled {
             showModelManager()
             return
@@ -272,18 +272,25 @@ final class AppRuntime {
             }
             let src = staged.shapeMesh
             let dst = staged.prepMesh
-            let budget = staged.settings.faces
+            // Imported projects preserve original faces unless explicitly limited.
+            if staged.source.isImported && staged.triangleLimit == nil {
+                dispatch(.paintUnwrapFinished(project: project, token: token, error: nil))
+                break
+            }
+            let budget = staged.source.isImported ? (staged.triangleLimit ?? Int.max) : staged.settings.faces
+            let strict = staged.source.isImported
             Task.detached(priority: .userInitiated) { [bridge] in
                 let outcome = MeshDecimator.decimateMeshFile(at: src, faceBudget: budget, to: dst)
                 let error: String?
                 switch outcome {
-                case .decimated, .unchanged:
-                    error = nil
+                case .decimated(let stats), .unchanged(let stats):
+                    error = strict && stats.outputFaces > budget
+                        ? "Couldn't safely reach the requested triangle limit. Try a higher limit." : nil
                 case .fallback:
                     // Undecimated fallback (§4.5): scrub any partial prep file so
                     // the engine picks up the original mesh.
                     try? FileManager.default.removeItem(at: dst)
-                    error = nil
+                    error = strict ? "Couldn't safely simplify the imported mesh." : nil
                 case .unreadable(let message):
                     error = message                      // genuinely bad mesh → Failed
                 }
@@ -434,7 +441,8 @@ final class AppRuntime {
         if staged.settings.model == .large {
             run = paintEngine.paintPBR(
                 meshURL: staged.engineMesh, imageURL: staged.image,
-                denseMeshURL: staged.denseMesh, referenceViews: staged.referenceViews,
+                denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
+                referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
                 output: staged.outMesh, texture: staged.outTexture, mrTexture: staged.outMR,
                 weightsRoot: weightsRoot,
                 res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,
@@ -444,7 +452,8 @@ final class AppRuntime {
             run = paintEngine.paint(
                 meshURL: staged.engineMesh,      // decimated prep mesh when present (§4.5)
                 imageURL: staged.image,
-                denseMeshURL: staged.denseMesh, referenceViews: staged.referenceViews,
+                denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
+                referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
                 output: staged.outMesh, texture: staged.outTexture,
                 weightsRoot: weightsRoot,
                 res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,

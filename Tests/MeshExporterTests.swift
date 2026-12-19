@@ -92,6 +92,43 @@ final class MeshExporterTests: XCTestCase {
         return ParsedGLB(json: json, bin: bin, totalLength: total)
     }
 
+    func testImportStaticGLBRoundTripWithUVs() throws {
+        let mesh = try writeMeshFile(named: "source.tmesh", withUVs: true)
+        let png = try writePNG(named: "source.png", Self.tinyPNG)
+        let glb = dir.appendingPathComponent("source.glb")
+        try MeshExporter.export(meshURL: mesh, texture: png, format: .glb, to: glb)
+        let imported = try MeshImport.read(glb)
+        XCTAssertEqual(imported.positions.flatMap { [$0.x,$0.y,$0.z] }, Self.verts)
+        XCTAssertEqual(imported.faces.flatMap { [$0.x,$0.y,$0.z] }, Self.faces)
+        XCTAssertEqual(imported.uvs?.flatMap { [$0.x,$0.y] }, Self.uvs)
+        let bytes = try Data(contentsOf: glb)
+        XCTAssertThrowsError(try MeshImport.glb(bytes.dropLast()))
+    }
+
+    func testImportOBJSeamsAndNegativeIndices() throws {
+        let obj = """
+        v 0 0 0
+        v 1 0 0
+        v 1 1 0
+        v 0 1 0
+        vt 0 0
+        vt 1 0
+        vt 1 1
+        vt 0 1
+        vt 0.25 0.25
+        f 1/1 2/2 3/3
+        f -4/5 -2/3 -1/4
+        """
+        let url = dir.appendingPathComponent("seams.obj")
+        try obj.write(to: url, atomically: true, encoding: .utf8)
+        let imported = try MeshImport.read(url)
+        XCTAssertEqual(imported.faces.count, 2)
+        XCTAssertEqual(imported.positions.count, 5)
+        XCTAssertEqual(imported.uvs?.first, SIMD2<Float>(0,1))
+        XCTAssertEqual(imported.uvs?[3], SIMD2<Float>(0.25,0.75))
+        XCTAssertThrowsError(try MeshImport.obj("v 0 0 0\nf 1 2 3"))
+    }
+
     // MARK: - STL
 
     func testSTLStructure() throws {

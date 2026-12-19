@@ -13,6 +13,7 @@ struct PaintSettingsPopover: View {
         VStack(alignment: .leading, spacing: 14) {
             if let project = store.project(projectID) {
                 modelPicker(project)
+                if project.isImportedMesh { importedControls(project) }
                 Divider()
                 if project.paintAdvanced {
                     advanced(project)
@@ -26,7 +27,7 @@ struct PaintSettingsPopover: View {
                     get: { store.project(projectID)?.paintProjectReferences ?? true },
                     set: { store.setPaintProjection($0, for: projectID) }))
                     .toggleStyle(.switch)
-                Text("Uses four to six transparent orthographic references; top/bottom are optional, AI fills uncovered areas.")
+                Text(project.isImportedMesh ? "Uses one to six transparent orthographic references; AI fills uncovered areas." : "Uses four to six transparent orthographic references; top/bottom are optional, AI fills uncovered areas.")
                     .font(.caption2).foregroundStyle(.secondary)
                 Toggle("Bake from high-detail mesh", isOn: Binding(
                     get: { store.project(projectID)?.paintDenseBake ?? true },
@@ -42,6 +43,43 @@ struct PaintSettingsPopover: View {
         }
         .padding(16)
         .frame(width: 320)
+    }
+
+    private func importedControls(_ p: Project) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider()
+            Text("Imported mesh").fontWeight(.semibold)
+            Text("Static OBJ/GLB · +Y up, +Z front. Repaints never modify the original geometry or file.")
+                .font(.caption2).foregroundStyle(.secondary)
+            Toggle("Preserve original UVs", isOn: Binding(
+                get: { store.project(projectID)?.preserveImportedUV ?? false },
+                set: { store.setPreserveImportedUV($0, for: projectID) }))
+                .disabled(!p.importedHasUV || p.triangleLimit != nil)
+            Text(p.importedHasUV ? "Use a non-overlapping 0–1 atlas, or turn off to unwrap new UVs." : "No usable original UVs; a new UV atlas will be generated.")
+                .font(.caption2).foregroundStyle(.secondary)
+            Toggle("Limit triangles", isOn: Binding(
+                get: { store.project(projectID)?.triangleLimit != nil },
+                set: { on in
+                    if on { store.setPreserveImportedUV(false, for: projectID) }
+                    store.setTriangleLimit(on ? 10_000 : nil, for: projectID)
+                }))
+            if p.triangleLimit != nil {
+                HStack {
+                    Text("Maximum")
+                    TextField("Triangles", value: Binding(
+                        get: { store.project(projectID)?.triangleLimit ?? 10_000 },
+                        set: { store.setTriangleLimit($0, for: projectID) }), format: .number.grouping(.never))
+                        .textFieldStyle(.roundedBorder)
+                    Menu("Presets") {
+                        ForEach([2_000,5_000,10_000,20_000,50_000,100_000], id: \.self) { n in
+                            Button("\(n.formatted()) tris") { store.setTriangleLimit(n, for: projectID) }
+                        }
+                    }.fixedSize()
+                }
+                Text("Simplification requires new UVs. The original source is preserved.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
     }
 
     /// Small = Color (RGB), Large = PBR (albedo + metallic-roughness), per §5.
@@ -65,7 +103,7 @@ struct PaintSettingsPopover: View {
 
     @ViewBuilder
     private func normal(_ p: Project) -> some View {
-        steppedRow(title: "Texture quality", value: p.paintQuality.label, detail: p.paintQuality.detail,
+        steppedRow(title: "Texture quality", value: p.paintQuality.label, detail: p.isImportedMesh ? "\(p.paintQuality.res)px · \(p.paintQuality.steps) steps · \(p.paintQuality.tex) atlas" : p.paintQuality.detail,
                    index: qualityIndex, count: PaintQuality.ordered.count, low: "Fast", high: "Best")
     }
 
@@ -80,10 +118,12 @@ struct PaintSettingsPopover: View {
         steppedRow(title: "Texture size", value: "\(p.paintTex)", detail: "Baked texture resolution",
                    index: texIndex, count: PaintQuality.texStops.count, low: "1K", high: "4K")
         Divider()
-        steppedRow(title: "Mesh detail", value: "\(p.paintFaces / 1000)k tris",
-                   detail: "Painted-mesh face budget — higher keeps more geometry, slower UV-unwrap",
-                   index: facesIndex, count: PaintQuality.faceStops.count, low: "Coarse", high: "Fine")
-        Divider()
+        if !p.isImportedMesh {
+            steppedRow(title: "Mesh detail", value: "\(p.paintFaces / 1000)k tris",
+                       detail: "Painted-mesh face budget — higher keeps more geometry, slower UV-unwrap",
+                       index: facesIndex, count: PaintQuality.faceStops.count, low: "Coarse", high: "Fine")
+            Divider()
+        }
         VStack(alignment: .leading, spacing: 3) {
             Toggle("Super-resolution", isOn: superresBinding).toggleStyle(.switch)
             Text("4× upscale views before baking — sharper, slower")

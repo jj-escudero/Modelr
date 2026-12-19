@@ -51,7 +51,7 @@ struct VersionHistoryView: View {
                     if gen.kind == .paint {
                         Image(systemName: "paintbrush.fill").font(.caption2).foregroundStyle(.purple)
                     }
-                    Text(gen.shapeModel.label).font(.callout.weight(.medium))
+                    Text(gen.isImported ? "Imported mesh" : gen.shapeModel.label).font(.callout.weight(.medium))
                     if gen.isPBR {
                         Text("PBR")
                             .font(.system(size: 9, weight: .bold))

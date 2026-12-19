@@ -1,12 +1,15 @@
 import SwiftUI
 import AppKit
 import ImageIO
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppRuntime.self) private var runtime
     @Environment(ProjectStore.self) private var store
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.openWindow) private var openWindow
+    @State private var importPicker = false
+    @State private var importing = false
+    @State private var meshImportError: String?
 
     var body: some View {
         @Bindable var store = store
@@ -26,9 +29,11 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
             .toolbar {
                 ToolbarItem {
-                    Button { openWindow(id: "accessories") } label: {
-                        Label("Accesorios", systemImage: "square.3.layers.3d")
-                    }.help("Montar una pieza independiente (experimental)")
+                    Button { importPicker = true } label: {
+                        Label("Import Mesh", systemImage: "square.and.arrow.down")
+                    }
+                    .help("Import an OBJ or GLB to texture without generating geometry")
+                    .disabled(importing)
                 }
                 ToolbarItem {
                     Button {
@@ -61,6 +66,33 @@ struct ContentView: View {
                 }
             }
         }
+        .fileImporter(isPresented: $importPicker,
+                      allowedContentTypes: [UTType(filenameExtension: "obj") ?? .data,
+                                            UTType(filenameExtension: "glb") ?? .data]) { result in
+            switch result {
+            case .success(let url):
+                importing = true
+                Task { @MainActor in
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() }; importing = false }
+                    do {
+                        let geometry = try await Task.detached(priority: .userInitiated) { try MeshImport.read(url) }.value
+                        try store.importMesh(from: url, geometry: geometry)
+                    } catch { meshImportError = error.localizedDescription }
+                }
+            case .failure(let error): meshImportError = error.localizedDescription
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if importing {
+                HStack { ProgressView().controlSize(.small); Text("Importing mesh…") }
+                    .padding(12).background(.regularMaterial, in: Capsule())
+            }
+        }
+        .alert("Couldn't import mesh", isPresented: Binding(get: { meshImportError != nil },
+                                                            set: { if !$0 { meshImportError = nil } })) {
+            Button("OK") { meshImportError = nil }
+        } message: { Text(meshImportError ?? "") }
         .sheet(isPresented: onboardingPresented) {
             OnboardingView()
                 .environment(runtime)
@@ -184,6 +216,7 @@ struct ProjectRow: View {
     }
 
     private var subtitle: String {
+        if project.isImportedMesh { return "Imported mesh" }
         var s = project.shapeModel.label
         if project.quantization != .full { s += " · \(project.quantization.label)" }
         return s

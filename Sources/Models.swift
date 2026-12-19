@@ -288,11 +288,20 @@ struct Project: Identifiable, Codable, Hashable {
     var paintSeedRaw: UInt64?
     var paintProjectReferencesRaw: Bool?
     var paintDenseBakeRaw: Bool?
+    var importedMeshNameRaw: String?
+    var preserveImportedUVRaw: Bool?
 
     init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
+    }
+
+    var isImportedMesh: Bool { importedMeshNameRaw != nil }
+    var importedHasUV: Bool { generations.contains { $0.kind == .shape && $0.importedUVFileName != nil } }
+    var preserveImportedUV: Bool {
+        get { preserveImportedUVRaw ?? importedHasUV }
+        set { preserveImportedUVRaw = newValue }
     }
 
     var removeBackground: Bool {
@@ -453,6 +462,9 @@ struct Generation: Identifiable, Codable, Hashable {
     var triangleCountRaw: Int? = nil
     var originalTriangleCountRaw: Int? = nil
     var denseMeshFileName: String? = nil
+    var importedOriginalFileName: String? = nil
+    var importedUVFileName: String? = nil
+    var paintPreservedUVRaw: Bool? = nil
     var paintProjectedReferencesRaw: Bool? = nil
     var paintDenseBakeUsedRaw: Bool? = nil
     var multiViewImagesRaw: [String: String]? = nil
@@ -469,6 +481,7 @@ struct Generation: Identifiable, Codable, Hashable {
     var paintSuperresRaw: Bool? = nil
     var paintSeedRaw: UInt64? = nil     // the seed this paint run actually used
 
+    var isImported: Bool { importedOriginalFileName != nil }
     var kind: GenerationKind { GenerationKind(rawValue: kindRaw ?? "shape") ?? .shape }
     var isPainted: Bool { kind == .paint }
     /// A PBR paint version — it carries a metallic-roughness map alongside the

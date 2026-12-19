@@ -21,7 +21,7 @@ final class PaintEngine {
     /// 2.0 RGB (Color) paint. `viewsDir` is where streamed preview grids are written
     /// (the caller cleans them up). `seed` is the resolved concrete seed for this run.
     @discardableResult
-    func paint(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, weightsRoot: URL,
+    func paint(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, weightsRoot: URL,
                res: Int, steps: Int, tex: Int, superres: Bool, seed: UInt64, viewsDir: URL,
                onProgress: @escaping (String, Double?) -> Void,
                onViews: @escaping (URL) -> Void,
@@ -30,10 +30,10 @@ final class PaintEngine {
         queue.async { [weak self] in
             guard let self else { return }
             if run.cancelled { onFinish(.failure("Cancelled")); return }
-            guard let loaded = Self.loadShapeMesh(meshURL) else {
+            guard let loaded = Self.loadShapeMesh(meshURL, uvURL: preservedUVURL) else {
                 onFinish(.failure("Couldn't read the shape mesh.")); return
             }
-            let dense = denseMeshURL.flatMap(Self.loadShapeMesh)
+            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0) }
             if denseMeshURL != nil && dense == nil {
                 onFinish(.failure("Couldn't read the saved high-detail mesh.")); return
             }
@@ -56,7 +56,7 @@ final class PaintEngine {
                     })
             } catch {
                 self.cachedKey = nil; self.cachedPipe = nil      // failed load → retry fresh next time
-                onFinish(.failure("Couldn't load the paint model: \(error.localizedDescription)"))
+                onFinish(.failure("Couldn't paint the mesh: \(error.localizedDescription)"))
                 return
             }
 
@@ -85,7 +85,7 @@ final class PaintEngine {
     /// use the same strings the RGB path emits, so `mapPaintStage` maps them into the
     /// same reducer stages ("Baking textures" still matches the "Baking" prefix).
     @discardableResult
-    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
+    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
                   weightsRoot: URL, res: Int, steps: Int, tex: Int, superres: Bool, seed: UInt64,
                   viewsDir: URL,
                   onProgress: @escaping (String, Double?) -> Void,
@@ -95,10 +95,10 @@ final class PaintEngine {
         queue.async { [weak self] in
             guard let self else { return }
             if run.cancelled { onFinish(.failure("Cancelled")); return }
-            guard let loaded = Self.loadShapeMesh(meshURL) else {
+            guard let loaded = Self.loadShapeMesh(meshURL, uvURL: preservedUVURL) else {
                 onFinish(.failure("Couldn't read the shape mesh.")); return
             }
-            let dense = denseMeshURL.flatMap(Self.loadShapeMesh)
+            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0) }
             if denseMeshURL != nil && dense == nil {
                 onFinish(.failure("Couldn't read the saved high-detail mesh.")); return
             }
@@ -121,7 +121,7 @@ final class PaintEngine {
                     })
             } catch {
                 self.cachedKey = nil; self.cachedPipe = nil      // failed load → retry fresh next time
-                onFinish(.failure("Couldn't load the paint model: \(error.localizedDescription)"))
+                onFinish(.failure("Couldn't paint the mesh: \(error.localizedDescription)"))
                 return
             }
 
@@ -194,7 +194,7 @@ final class PaintEngine {
 
     /// Parse Modelr's `.mesh` (verts + normals + faces) into the paint package's
     /// `LoadedMesh` (positions + faces only).
-    private static func loadShapeMesh(_ url: URL) -> LoadedMesh? {
+    private static func loadShapeMesh(_ url: URL, uvURL: URL? = nil) -> LoadedMesh? {
         guard let d = try? Data(contentsOf: url), d.count >= 8 else { return nil }
         let n = Int(d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: Int32.self) })
         let m = Int(d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) })
@@ -208,7 +208,17 @@ final class PaintEngine {
             let foff = 8 + vBytes + nBytes
             for i in 0..<(m * 3) { faces[i] = raw.loadUnaligned(fromByteOffset: foff + i * 4, as: UInt32.self) }
         }
-        return LoadedMesh(vertices: verts, faces: faces)
+        guard verts.allSatisfy(\.isFinite), faces.allSatisfy({ Int($0) < n }) else { return nil }
+        var uv: [Float]?
+        if let uvURL {
+            guard let raw = try? Data(contentsOf: uvURL), raw.count == n * 8 else { return nil }
+            let values = (0..<(n*2)).map { i in
+                Float(bitPattern: UInt32(littleEndian: raw.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: i*4, as: UInt32.self) }))
+            }
+            guard values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
+            uv = values
+        }
+        return LoadedMesh(vertices: verts, faces: faces, uvs: uv)
     }
 }
 

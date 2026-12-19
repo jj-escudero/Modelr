@@ -52,11 +52,6 @@ struct ModelrApp: App {
             }
         }
 
-        Window("Accesorios · MVP", id: "accessories") {
-            AccessoryEditorView()
-        }
-        .defaultSize(width: 1100, height: 760)
-
         Settings {
             SettingsView()
                 .environment(runtime)
