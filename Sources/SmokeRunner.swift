@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import UniformTypeIdentifiers
+import HunyuanPaintMLX
 
 /// Env-triggered self-drive harness (DESIGN.md §8.4). When `MODELR_UI_SMOKE=1`,
 /// the app walks its own real flow — onboarding → project → import image →
@@ -52,6 +53,64 @@ enum SmokeRunner {
         fflush(stdout)
     }
 
+    /// GPU-only regression with no diffusion weights: project four to six cutouts of
+    /// distinct colors from a denser source onto a triangulated low-poly box.
+    private static func projectionSmoke() throws {
+        let v: [Float] = [-1,-1,-1, 1,-1,-1, 1,1,-1, -1,1,-1,
+                          -1,-1,1, 1,-1,1, 1,1,1, -1,1,1]
+        let f: [UInt32] = [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4,
+                           3,7,6,3,6,2, 0,4,7,0,7,3, 1,2,6,1,6,5]
+        let low = LoadedMesh(vertices: v, faces: f)
+        // Split each face into three around its center; identical surface, more triangles.
+        var dv = v, df: [UInt32] = []
+        for i in stride(from: 0, to: f.count, by: 3) {
+            let a = f[i], b = f[i+1], c = f[i+2], mid = UInt32(dv.count/3)
+            for k in 0..<3 { dv.append((v[Int(a)*3+k] + v[Int(b)*3+k] + v[Int(c)*3+k])/3) }
+            df += [a,b,mid,b,c,mid,c,a,mid]
+        }
+        let high = LoadedMesh(vertices: dv, faces: df)
+        var refs: [String: String] = [:]
+        for (key, color) in [("front", NSColor.red), ("left", .green), ("back", .blue), ("right", .yellow), ("top", .magenta), ("bottom", .cyan)] {
+            let image = NSImage(size: NSSize(width: 64, height: 64))
+            image.lockFocus()
+            color.setFill()
+            NSRect(x: 8, y: 8, width: 48, height: 48).fill()
+            image.unlockFocus()
+            guard let png = image.pngData() else { throw fail("Couldn't create reference fixture") }
+            let url = outDir.appendingPathComponent("reference-\(key).png")
+            try png.write(to: url)
+            refs[key] = url.path
+        }
+        let pipe = PaintPipeline(weightsRoot: "", tex: 128, superRes: false)
+        // Preserve the original four-view behavior, and independently exercise both
+        // optional cameras (top-only, bottom-only, then all six).
+        for optional in [[], ["top"], ["bottom"], ["top", "bottom"]] {
+            let selected = refs.filter { !["top", "bottom"].contains($0.key) || optional.contains($0.key) }
+            guard let r = try pipe.projectRGB(mesh: low, denseMesh: high, referencePaths: selected),
+                  r.faces.count == f.count else { throw fail("Projection did not preserve the low-poly face count") }
+            let suffix = optional.isEmpty ? "four" : optional.joined(separator: "-")
+            try r.albedoPNG.write(to: outDir.appendingPathComponent("projection-\(suffix).png"))
+            guard let bitmap = NSBitmapImageRep(data: r.albedoPNG) else { throw fail("Invalid atlas PNG") }
+            var hits = [Int](repeating: 0, count: 6)
+            for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                let r = color.redComponent, g = color.greenComponent, b = color.blueComponent
+                if r > 0.65 && r > g + 0.3 && r > b + 0.3 { hits[0] += 1 }
+                if g > 0.65 && g > r + 0.3 && g > b + 0.3 { hits[1] += 1 }
+                if b > 0.65 && b > r + 0.3 && b > g + 0.3 { hits[2] += 1 }
+                if r > 0.65 && g > 0.65 && min(r,g) > b + 0.3 { hits[3] += 1 }
+                if r > 0.65 && b > 0.65 && min(r,b) > g + 0.3 { hits[4] += 1 }
+                if g > 0.65 && b > 0.65 && min(g,b) > r + 0.3 { hits[5] += 1 }
+            } }
+            guard hits.prefix(4).allSatisfy({ $0 > 100 }),
+                  (!optional.contains("top") || hits[4] > 100),
+                  (!optional.contains("bottom") || hits[5] > 100) else {
+                throw fail("Projection colors missing for \(suffix): \(hits)")
+            }
+            log("Projection \(suffix): dense \(high.faceCount) → low \(low.faceCount) triangles, color pixels \(hits)")
+        }
+    }
+
     // MARK: - main walk
 
     private static func run(runtime: AppRuntime) async throws {
@@ -60,6 +119,11 @@ enum SmokeRunner {
         }
         outDir = URL(fileURLWithPath: outPath, isDirectory: true)
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        if env["MODELR_SMOKE_PROJECTION"] == "1" {
+            try projectionSmoke()
+            return
+        }
 
         // 1. Boot settles (scan → migrate → onboarding|ready).
         try await waitUntil("boot", 30) {

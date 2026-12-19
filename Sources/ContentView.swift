@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(AppRuntime.self) private var runtime
     @Environment(ProjectStore.self) private var store
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         @Bindable var store = store
@@ -24,6 +25,11 @@ struct ContentView: View {
             .navigationTitle("Projects")
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
             .toolbar {
+                ToolbarItem {
+                    Button { openWindow(id: "accessories") } label: {
+                        Label("Accesorios", systemImage: "square.3.layers.3d")
+                    }.help("Montar una pieza independiente (experimental)")
+                }
                 ToolbarItem {
                     Button {
                         store.newProject()

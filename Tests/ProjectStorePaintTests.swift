@@ -57,6 +57,51 @@ final class ProjectStorePaintTests: XCTestCase {
         if mr { try Data(repeating: 3, count: 64).write(to: staged.outMR) }
     }
 
+    func testTriangleLimitAndAutomaticPaintSnapshot() throws {
+        let p = store.newProject()
+        let img = root.appendingPathComponent("auto.png")
+        try Self.tinyPNG.write(to: img)
+        store.setImage(fromURL: img, for: p.id)
+        store.setTriangleLimit(100, for: p.id)
+        store.setAutoPaint(true, for: p.id)
+        store.setPaintModel(.small, for: p.id)
+        let staged = try store.stageShapeRun(for: p.id)
+        XCTAssertEqual(staged.settings.triangleLimit, 100)
+        XCTAssertEqual(staged.autoPaintSettings?.model, .small)
+        store.setAutoPaint(false, for: p.id)
+        store.setPaintModel(.large, for: p.id)
+        store.setTriangleLimit(500, for: p.id)
+
+        let positions: [SIMD3<Float>] = [SIMD3(0,0,0), SIMD3(1,0,0), SIMD3(0,1,0)]
+        let faces: [SIMD3<UInt32>] = [SIMD3(0,1,2)]
+        try MeshDecimator.serialize(positions: positions, faces: faces).write(to: staged.mesh)
+        XCTAssertNil(store.commitShapeRun(staged, originalTriangleCount: 123))
+        let gen = try XCTUnwrap(store.project(p.id)?.currentGeneration)
+        XCTAssertEqual(gen.triangleLimitRaw, 100)
+        XCTAssertEqual(gen.originalTriangleCountRaw, 123)
+        XCTAssertEqual(gen.triangleCountRaw, 1)
+        let paint = try store.stagePaintRun(for: p.id, sourceShapeID: staged.genID,
+                                            settingsOverride: staged.autoPaintSettings)
+        XCTAssertEqual(paint.settings.model, .small)
+        XCTAssertEqual(paint.source.id, staged.genID)
+        XCTAssertEqual(paint.image, staged.input)
+    }
+
+    func testShapeCommitRejectsMeshAboveLimit() throws {
+        let p = store.newProject()
+        let img = root.appendingPathComponent("limit.png")
+        try Self.tinyPNG.write(to: img)
+        store.setImage(fromURL: img, for: p.id)
+        store.setTriangleLimit(100, for: p.id)
+        let run = try store.stageShapeRun(for: p.id)
+        let positions: [SIMD3<Float>] = [SIMD3(0,0,0), SIMD3(1,0,0), SIMD3(0,1,0)]
+        let faces = Array(repeating: SIMD3<UInt32>(0,1,2), count: 101)
+        try MeshDecimator.serialize(positions: positions, faces: faces).write(to: run.mesh)
+        XCTAssertNotNil(store.commitShapeRun(run))
+        XCTAssertTrue(store.project(p.id)!.generations.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: run.mesh.path))
+    }
+
     // MARK: - commit
 
     func testPBRCommitRecordsMRAndSeed() throws {

@@ -175,6 +175,7 @@ struct RunSettings {
     let guidance: Double
     let octree: Int
     let seed: UInt64?
+    let triangleLimit: Int?
 }
 
 /// Normal-mode paint quality ladder (one slider): bundles render res, diffusion
@@ -246,6 +247,8 @@ struct PaintSettings {
     /// nil = a fresh random seed per run (the resolved value is recorded on the
     /// paint Generation). Passed through to the pipeline's seeded initial noise.
     let seed: UInt64?
+    var projectReferences: Bool = true
+    var denseBake: Bool = true
 }
 
 /// Whether a saved version is an untextured shape or a textured paint result.
@@ -272,6 +275,8 @@ struct Project: Identifiable, Codable, Hashable {
     var guidanceRaw: Double?
     var octreeRaw: Int?
     var seedRaw: UInt64?
+    var triangleLimitRaw: Int?
+    var autoPaintRaw: Bool?
     var paintModelRaw: String?
     var paintAdvancedRaw: Bool?
     var paintQualityRaw: String?
@@ -281,6 +286,8 @@ struct Project: Identifiable, Codable, Hashable {
     var paintSuperresRaw: Bool?
     var paintFacesRaw: Int?
     var paintSeedRaw: UInt64?
+    var paintProjectReferencesRaw: Bool?
+    var paintDenseBakeRaw: Bool?
 
     init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
         self.id = id
@@ -347,15 +354,25 @@ struct Project: Identifiable, Codable, Hashable {
         set { seedRaw = newValue }
     }
 
+    /// nil means keep the original generated geometry.
+    var triangleLimit: Int? {
+        get { triangleLimitRaw.flatMap { $0 >= 100 ? $0 : nil } }
+        set { triangleLimitRaw = newValue.map { min(max($0, 100), 2_000_000) } }
+    }
+    var autoPaint: Bool {
+        get { autoPaintRaw ?? false }
+        set { autoPaintRaw = newValue }
+    }
+
     /// Effective run parameters from the current mode (normal preset or advanced fields).
     var resolvedSettings: RunSettings {
         if advancedMode {
             return RunSettings(model: shapeModel, quant: quantization, steps: steps,
-                               guidance: guidance, octree: octree, seed: seed)
+                               guidance: guidance, octree: octree, seed: seed, triangleLimit: triangleLimit)
         }
         let p = quality
         return RunSettings(model: shapeModel, quant: .int8, steps: p.steps(for: shapeModel),
-                           guidance: 5.0, octree: p.octree, seed: nil)
+                           guidance: 5.0, octree: p.octree, seed: nil, triangleLimit: triangleLimit)
     }
 
     // MARK: paint config
@@ -394,15 +411,25 @@ struct Project: Identifiable, Codable, Hashable {
         set { paintSeedRaw = newValue }
     }
 
+    var paintProjectReferences: Bool {
+        get { paintProjectReferencesRaw ?? true }
+        set { paintProjectReferencesRaw = newValue }
+    }
+    var paintDenseBake: Bool {
+        get { paintDenseBakeRaw ?? true }
+        set { paintDenseBakeRaw = newValue }
+    }
+
     var resolvedPaintSettings: PaintSettings {
         if paintAdvanced {
             return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
                                  tex: paintTex, superres: paintSuperres, faces: paintFaces,
-                                 seed: paintSeed)
+                                 seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake)
         }
         let q = paintQuality
         return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
-                             superres: q.superres, faces: q.faces, seed: nil)
+                             superres: q.superres, faces: q.faces, seed: nil,
+                             projectReferences: paintProjectReferences, denseBake: paintDenseBake)
     }
 }
 
@@ -422,6 +449,12 @@ struct Generation: Identifiable, Codable, Hashable {
     var seedRaw: UInt64? = nil          // the seed this run actually used
     var sourceFileName: String? = nil   // original image snapshot (for re-editing)
     var maskFileName: String? = nil     // mask snapshot (nil if no background removal)
+    var triangleLimitRaw: Int? = nil
+    var triangleCountRaw: Int? = nil
+    var originalTriangleCountRaw: Int? = nil
+    var denseMeshFileName: String? = nil
+    var paintProjectedReferencesRaw: Bool? = nil
+    var paintDenseBakeUsedRaw: Bool? = nil
     var multiViewImagesRaw: [String: String]? = nil
     var paintedMeshFileName: String? = nil    // (legacy) textured .tmesh
     var paintedTextureFileName: String? = nil // for a paint version: the baked albedo/base-color

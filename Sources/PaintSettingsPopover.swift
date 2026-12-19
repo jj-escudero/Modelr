@@ -22,6 +22,20 @@ struct PaintSettingsPopover: View {
 
                 Divider()
 
+                Toggle("Project original multiview images", isOn: Binding(
+                    get: { store.project(projectID)?.paintProjectReferences ?? true },
+                    set: { store.setPaintProjection($0, for: projectID) }))
+                    .toggleStyle(.switch)
+                Text("Uses four to six transparent orthographic references; top/bottom are optional, AI fills uncovered areas.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Toggle("Bake from high-detail mesh", isOn: Binding(
+                    get: { store.project(projectID)?.paintDenseBake ?? true },
+                    set: { store.setPaintDenseBake($0, for: projectID) }))
+                    .toggleStyle(.switch)
+                Text("New limited shapes retain their dense source for high-resolution paint transfer. Older shapes without a dense source use their saved geometry.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Divider()
+
                 Toggle("Advanced mode", isOn: advancedBinding.animation(.snappy(duration: 0.2)))
                     .toggleStyle(.switch)
             }

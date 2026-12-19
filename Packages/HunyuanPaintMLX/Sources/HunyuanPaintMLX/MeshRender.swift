@@ -15,7 +15,9 @@ public final class MeshRender {
     var vtxUv: MLXArray = MLXArray([Float]())                         // [V,2] (v-flipped)
     var worldVN: MLXArray = MLXArray([Float]())                       // [V,3]
     private var projM: [Float]                                        // 4x4 row-major
-    private var faceArr: MLXArray = MLXArray([Int32]())               // [F,3]
+    private var faceArr: MLXArray = MLXArray([Int32]())
+    private var meshCenter: [Float] = [0, 0, 0]
+    private var meshScale: Float = 1               // [F,3]
 
     public init(cameraDistance: Float = 1.45, orthoScale: Float = 1.2, scaleFactor: Float = 1.15) {
         self.cameraDistance = cameraDistance; self.orthoScale = orthoScale; self.scaleFactor = scaleFactor
@@ -55,7 +57,7 @@ public final class MeshRender {
     static func norm(_ a: [Double]) -> Double { (a[0]*a[0]+a[1]*a[1]+a[2]*a[2]).squareRoot() }
 
     // ---- mesh setup ----
-    public func loadMesh(_ vertices: [Float], _ faces: [UInt32]) {
+    public func loadMesh(_ vertices: [Float], _ faces: [UInt32], normalizedLike source: MeshRender? = nil) {
         vCount = vertices.count / 3; faceCount = faces.count / 3
         var v = vertices
         for i in 0..<vCount {                                   // flip X,Y ; swap Y,Z
@@ -71,8 +73,9 @@ public final class MeshRender {
             let d = ((v[i*3]-ctr[0])*(v[i*3]-ctr[0]) + (v[i*3+1]-ctr[1])*(v[i*3+1]-ctr[1]) + (v[i*3+2]-ctr[2])*(v[i*3+2]-ctr[2])).squareRoot()
             maxr = max(maxr, d)
         }
-        let scale = maxr * 2.0, s = scaleFactor / scale
-        for i in 0..<vCount { for k in 0..<3 { v[i*3+k] = (v[i*3+k]-ctr[k]) * s } }
+        meshCenter = source?.meshCenter ?? ctr
+        meshScale = source?.meshScale ?? (scaleFactor / max(maxr * 2.0, 1e-8))
+        for i in 0..<vCount { for k in 0..<3 { v[i*3+k] = (v[i*3+k]-meshCenter[k]) * meshScale } }
         vtxPos = MLXArray(v, [vCount, 3])
         posIdx = faces.map { Int32($0) }
         faceArr = MLXArray(posIdx, [faceCount, 3])
@@ -131,6 +134,29 @@ public final class MeshRender {
         return (normal, position)
     }
 
+    /// Pixel-space bounds of the geometry in the same camera as the bake, in row/column order.
+    func projectedBounds(_ elev: Float, _ azim: Float, _ size: Int) -> (minX: Float, maxX: Float, minY: Float, maxY: Float)? {
+        let (_, clip) = project(vtxPos, elev, azim)
+        let x = clip[0..., 0] / clip[0..., 3]
+        let y = clip[0..., 1] / clip[0..., 3]
+        let s = Float(size - 1)
+        let b = ((min(x).item(Float.self) * 0.5 + 0.5) * s + 0.5,
+                 (max(x).item(Float.self) * 0.5 + 0.5) * s + 0.5,
+                 (min(y).item(Float.self) * 0.5 + 0.5) * s + 0.5,
+                 (max(y).item(Float.self) * 0.5 + 0.5) * s + 0.5)
+        guard b.0.isFinite, b.1.isFinite, b.2.isFinite, b.3.isFinite, b.1 > b.0, b.3 > b.2 else { return nil }
+        return b
+    }
+
+    /// The dense source and low-poly target share normalization and camera frames.
+    /// This visibility check prevents projecting a high-detail view through foreground geometry.
+    private func viewDepth(_ elev: Float, _ azim: Float, _ res: Int) -> (MLXArray, MLXArray) {
+        let (cam, pc) = project(vtxPos, elev, azim)
+        let (fi, ba) = SwiftRaster.rasterize(pc, faceArr, res)
+        return (SwiftRaster.interpolate(cam[0..., 2..<3], fi, ba, faceArr).reshaped([res * res]),
+                (fi .> 0).reshaped([res * res]))
+    }
+
     /// UV-space rasterize → (tex_pos [T,T,3], tex_nrm [T,T,3], mask [T,T] bool).
     public func uvRasterize(_ texRes: Int) -> (MLXArray, MLXArray, MLXArray) {
         let nv = vtxUv.dim(0)
@@ -172,11 +198,12 @@ public final class MeshRender {
     /// Back-sample (gather) bake of several color sets sharing one geometry pass.
     /// viewSets: [set][view] = MLXArray [H,W,3]. Returns ([texture per set], covered mask).
     public func bakeMulti(_ viewSets: [[MLXArray]], _ elevs: [Float], _ azims: [Float],
-                          textureSize: Int, exp: Float = 6, weights: [Float]? = nil, eps: Float = 0.05)
+                          textureSize: Int, exp: Float = 6, weights: [Float]? = nil, eps: Float = 0.05,
+                          viewMasks: [MLXArray]? = nil, sourceRenderer: MeshRender? = nil)
         -> (textures: [MLXArray], covered: MLXArray) {
         let w = weights ?? [Float](repeating: 1, count: elevs.count)
         let T = textureSize
-        let (texPos3, texNrm3, _) = uvRasterize(T)
+        let (texPos3, texNrm3, uvMask) = uvRasterize(T)
         let K = T * T
         let P = texPos3.reshaped([K, 3]), Nn = texNrm3.reshaped([K, 3])
         let Pw = concatenated([P, ones([K, 1])], axis: 1)            // [K,4]
@@ -206,15 +233,27 @@ public final class MeshRender {
             let flat = ri * Int32(Wd) + ci
             let covAt = take(covd, flat, axis: 0)
             let depthAt = take(depthMap, flat, axis: 0)
-            let vis = (inside .&& covAt .&& (abs(zc - depthAt) .< eps)).asType(.float32)
+            var vis = (inside .&& covAt .&& (abs(zc - depthAt) .< eps) .&& uvMask.reshaped([K])).asType(.float32)
+            if let sourceRenderer {
+                let (depth, coverage) = sourceRenderer.viewDepth(elevs[vi], azims[vi], H)
+                let visibleSource = take(coverage, flat, axis: 0) .&& (abs(zc - take(depth, flat, axis: 0)) .< 0.10)
+                vis = vis * visibleSource.asType(.float32)
+            }
             let camN = matmul(Nn, mv[0..<3, 0..<3].transposed(1, 0))
             let nrm = sqrt(sum(camN * camN, axis: 1))
             let cosv = -camN[0..., 2] / clip(nrm, min: 1e-8, max: Float.greatestFiniteMagnitude)
             let cosw = MLX.where(cosv .>= cosThr, pow(clip(cosv, min: 0, max: Float.greatestFiniteMagnitude), exp), MLXArray(Float(0))) * w[vi]
+            let rfc = clip(rowF, min: 0, max: Float(H - 1)), cfc = clip(colF, min: 0, max: Float(Wd - 1))
+            if let masks = viewMasks {
+                // Only solid foreground is trusted; ignore anti-aliased cutout edges.
+                let alpha = MeshRender.bilinear(masks[vi], rfc, cfc).reshaped([K])
+                vis = vis * (alpha .> 0.92).asType(.float32)
+            }
             let wgt = (vis * cosw).reshaped([K, 1])
             wsum = wsum + wgt
-            let rfc = clip(rowF, min: 0, max: Float(H - 1)), cfc = clip(colF, min: 0, max: Float(Wd - 1))
             for si in 0..<nsets { accs[si] = accs[si] + MeshRender.bilinear(viewSets[si][vi], rfc, cfc) * wgt }
+            eval(wsum)
+            for acc in accs { eval(acc) }
         }
         let wsafe = clip(wsum, min: 1e-8, max: Float.greatestFiniteMagnitude)
         let covered = (wsum[0..., 0] .> 1e-8).reshaped([T, T])

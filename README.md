@@ -17,6 +17,16 @@ times below are measured in-app on an M4 Max (with mesh decimation before paint)
 | paint · small | `hunyuan3d-paint-v2-0` | rgb color, 2048 atlas | ~94 s |
 | paint · large | `hunyuan3d-paintpbr-v2-1` | pbr (albedo + metallic-roughness), 4096 atlas | ~139 s |
 
+## multiview fork · output settings
+
+In the Shape settings popover:
+
+- **Limit triangles** is optional (off by default). Choose a preset or type a maximum between 100 and 2,000,000. Modelr simplifies the generated mesh before UV unwrapping; if the cap cannot be reached safely, the run fails rather than committing an over-budget mesh.
+- **Generate texture automatically** runs the selected Paint model immediately after a successful Shape commit. Configure Paint quality first; both model weights must be installed. For Multiview, the four reference images generate the geometry, and the frontal image conditions diffusion. Paint can also project the four original views plus optional top and bottom views onto the final atlas.
+- **Project original multiview images** (Paint settings): align four to six transparent reference silhouettes to the model's orthographic camera bounds and project visible, foreground RGB onto UVs. Hunyuan Paint supplies colors for uncovered texels; its PBR metallic/roughness map remains independent. The top and bottom reference slots are texture-only, optional, and can be added after shape generation. Use orthographic cutouts with the character’s front oriented toward the bottom edge in both views; the underside camera mirrors horizontal orientation relative to the top camera.
+- **Bake from high-detail mesh**: new capped shapes keep the original dense mesh in history. Painting uses the dense surface for control images, with shared cameras and a visibility-aware view-space transfer to the simplified UV mesh; the export remains at or below its cap. Existing capped generations without a saved dense mesh need regeneration for this mode, but can still use reference projection. The options are enabled by default and can be disabled independently.
+- The untextured and textured versions are saved separately. The viewport and version history show triangle counts; texture failure does not erase the committed shape.
+
 ## architecture!!
 
 modelr is a simple app, but a lot of time went into designing a nice architecture for it, since generation, downloading, and painting take a lot of time, everything is designed to be responsive, including cancellations, no hung processes 😁. modelr is built around a single pure reducer: `reduce(state, event) -> (state', [Effect])`,

@@ -61,12 +61,50 @@ struct ModelSettingsPopover: View {
 
                 Divider()
 
+                outputControls(project)
+                Divider()
+
                 Toggle("Advanced mode", isOn: advancedBinding.animation(.snappy(duration: 0.2)))
                     .toggleStyle(.switch)
             }
         }
         .padding(16)
         .frame(width: 320)
+    }
+
+    private func outputControls(_ p: Project) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle("Limit triangles", isOn: Binding(
+                get: { project?.triangleLimit != nil },
+                set: { store.setTriangleLimit($0 ? 10_000 : nil, for: projectID) }))
+                .toggleStyle(.switch)
+            if let limit = p.triangleLimit {
+                HStack {
+                    Text("Maximum")
+                    TextField("Triangles", value: Binding(
+                        get: { project?.triangleLimit ?? 10_000 },
+                        set: { store.setTriangleLimit($0, for: projectID) }), format: .number.grouping(.never))
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                    Menu("Presets") {
+                        ForEach([2_000, 5_000, 10_000, 20_000, 50_000, 100_000], id: \.self) { count in
+                            Button("\(count.formatted()) tris") { store.setTriangleLimit(count, for: projectID) }
+                        }
+                    }
+                    .fixedSize()
+                }
+                Text("Up to \(limit.formatted()) triangles. Simplifies before UVs and paint.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Toggle("Generate texture automatically", isOn: Binding(
+                get: { project?.autoPaint ?? false },
+                set: { store.setAutoPaint($0, for: projectID) }))
+                .toggleStyle(.switch)
+            if p.autoPaint {
+                Text("Uses \(p.paintModel.label) and the configured Paint quality with the front reference.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     // MARK: model picker (both modes)

@@ -65,6 +65,10 @@ struct VersionHistoryView: View {
                     if gen.removeBackground { Text("· cut out") }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
+                if let count = gen.triangleCountRaw {
+                    Text(gen.originalTriangleCountRaw.map { $0 == count ? "\(count.formatted()) tris" : "\($0.formatted()) → \(count.formatted()) tris" } ?? "\(count.formatted()) tris")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 Text(subtitle(gen)).font(.caption2).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 4)

@@ -270,6 +270,36 @@ public enum ImageX {
 
     // MARK: - Public-facing helpers used by the free functions below
 
+    /// Align an original transparent reference to the mesh's projected silhouette bounds.
+    /// Keep source pixels (instead of diffusion output); return straight RGB and foreground mask.
+    static func alignedReference(_ path: String, size: Int,
+                                 bounds: (minX: Float, maxX: Float, minY: Float, maxY: Float))
+        -> (rgb: MLXArray, mask: MLXArray)? {
+        guard let dec = decodeStraightRGBA(path), dec.width > 1, dec.height > 1 else { return nil }
+        var x0 = dec.width, y0 = dec.height, x1 = -1, y1 = -1
+        var transparent = false
+        for y in 0..<dec.height {
+            for x in 0..<dec.width {
+                let a = dec.rgba[(y * dec.width + x) * 4 + 3]
+                if a < 0.1 { transparent = true }
+                if a > 0.9 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
+            }
+        }
+        guard dec.hasAlpha, transparent, x1 > x0, y1 > y0 else { return nil }
+        let source = MLXArray(dec.rgba, [dec.height, dec.width, 4])
+        let columns = MLXArray((0..<size).map { Float($0) })
+        let rows = MLXArray((0..<size).map { Float($0) })
+        let xs = (columns - bounds.minX) * (Float(x1 - x0) / (bounds.maxX - bounds.minX)) + Float(x0)
+        let ys = (rows - bounds.minY) * (Float(y1 - y0) / (bounds.maxY - bounds.minY)) + Float(y0)
+        let xf = broadcast(xs.reshaped([1, size]), to: [size, size]).reshaped([-1])
+        let yf = broadcast(ys.reshaped([size, 1]), to: [size, size]).reshaped([-1])
+        let valid = (xf .>= 0) .&& (xf .<= Float(dec.width - 1)) .&& (yf .>= 0) .&& (yf .<= Float(dec.height - 1))
+        let rgba = MeshRender.bilinear(source, clip(yf, min: 0, max: Float(dec.height - 1)),
+                                      clip(xf, min: 0, max: Float(dec.width - 1))).reshaped([size, size, 4])
+        let mask = rgba[0..., 0..., 3..<4] * valid.reshaped([size, size, 1]).asType(.float32)
+        return (rgba[0..., 0..., 0..<3], mask)
+    }
+
     /// Core of `prepRGB`: returns flat `size*size*3` Float in [0,1].
     static func prepRGBFlat(_ path: String, _ size: Int) -> [Float] {
         guard let dec = decodeStraightRGBA(path) else {

@@ -39,7 +39,9 @@ final class ShapeEngine {
     /// background queue; the caller hops to the main actor.
     @discardableResult
     func generate(imageURL: URL, extraViews: [String: URL] = [:], output: URL, weightsURL: URL, quantize: Int,
-                  steps: Int, guidance: Float, resolution: Int, seed: UInt64,
+                  steps: Int, guidance: Float, resolution: Int, seed: UInt64, triangleLimit: Int? = nil,
+                  denseOutput: URL? = nil,
+                  onTriangleCounts: @escaping (Int, Int) -> Void = { _, _ in },
                   onProgress: @escaping (String, String?, Double?) -> Void,
                   onPreview: @escaping (URL) -> Void,
                   onFinish: @escaping (GenerationOutcome) -> Void) -> Run {
@@ -104,9 +106,21 @@ final class ShapeEngine {
             if run.cancelled { onFinish(.failure("Cancelled")); return }
             guard let mesh else { onFinish(.failure("The model didn't produce a mesh.")); return }
             do {
-                try ShapeMeshWriter.writeMesh(mesh, to: output)
+                let original = mesh.faces.count
+                var final = mesh
+                if let maximum = triangleLimit, original > maximum {
+                    onProgress("Building mesh · limiting triangles", nil, nil)
+                    let result = try MeshDecimator.limit(positions: mesh.vertices,
+                        faces: mesh.faces.map { SIMD3($0.0, $0.1, $0.2) }, maximum: maximum)
+                    if let denseOutput { try ShapeMeshWriter.writeMesh(mesh, to: denseOutput) }
+                    final.vertices = result.positions
+                    final.faces = result.faces.map { ($0.x, $0.y, $0.z) }
+                }
+                try ShapeMeshWriter.writeMesh(final, to: output)
+                onTriangleCounts(original, final.faces.count)
                 if run.cancelled {                                 // close the post-write cancel window
                     try? FileManager.default.removeItem(at: output)
+                    if let denseOutput { try? FileManager.default.removeItem(at: denseOutput) }
                     onFinish(.failure("Cancelled")); return
                 }
                 onFinish(.success)
