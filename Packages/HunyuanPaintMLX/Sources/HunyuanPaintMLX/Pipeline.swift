@@ -388,7 +388,7 @@ public final class PaintPipeline {
         if isCancelled() { return nil }
 
         onProgress?("Baking textures", 0.93)
-        let (texs, covered) = R.bakeMulti([alb, mr], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source)
+        let (texs, covered) = R.bakeMulti([alb, mr], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source, centeredSamples: true)
         guard !isCancelled() else { return nil }
         let texA = try projectReferences(referencePaths, onto: R, from: controlRenderer,
                 dense: source, fallback: texs[0], covered: covered, onProgress:onProgress,
@@ -399,6 +399,12 @@ public final class PaintPipeline {
         let texM = MeshRender.inpaint(texs[1], covered)
         eval(texA, texM)
         if let p = debugPathPrefix {
+            // Audit only real surface texels before filling; never treat UV padding
+            // or a legitimate neutral material as an unpainted surface.
+            let (_, _, surface) = R.uvRasterize(tex)
+            let holes = surface.reshaped([tex, tex]) .&& (covered .== false)
+            saveRGB(broadcast(covered.asType(.float32).reshaped([tex, tex, 1]), to: [tex, tex, 3]), "\(p).coverage-direct.png")
+            saveRGB(broadcast(holes.asType(.float32).reshaped([tex, tex, 1]), to: [tex, tex, 3]), "\(p).coverage-holes.png")
             // debug: render the texture back onto the mesh (bypasses GLB) at 3 angles
             let dbg = [R.renderTextured(0, 20, 420, texA), R.renderTextured(0, 140, 420, texA), R.renderTextured(0, 260, 420, texA)]
             saveRGB(concatenated(dbg, axis: 1), "\(p).rendercheck.png")

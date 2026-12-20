@@ -286,7 +286,7 @@ public final class MeshRender {
     public func bakeMulti(_ viewSets: [[MLXArray]], _ elevs: [Float], _ azims: [Float],
                           textureSize: Int, exp: Float = 6, weights: [Float]? = nil, eps: Float = 0.05,
                           viewMasks: [MLXArray]? = nil, sourceRenderer: MeshRender? = nil,
-                          dominantView: Bool = false)
+                          dominantView: Bool = false, centeredSamples: Bool = false)
         -> (textures: [MLXArray], covered: MLXArray) {
         let w = weights ?? [Float](repeating: 1, count: elevs.count)
         let T = textureSize
@@ -331,7 +331,10 @@ public final class MeshRender {
             let camZ = matmul(Nn, mv[2, 0..<3].reshaped([3,1])).reshaped([K])
             let cosv = -camZ / normalLength
             let cosw = MLX.where(cosv .>= cosThr, pow(clip(cosv, min: 0, max: Float.greatestFiniteMagnitude), exp), MLXArray(Float(0))) * w[vi]
-            let rfc = clip(rowF, min: 0, max: Float(H - 1)), cfc = clip(colF, min: 0, max: Float(Wd - 1))
+            // SwiftRaster tests coverage at (pixel + 0.5). Integer image indices
+            // already denote pixel centers in the bilinear sampler.
+            let offset: Float = centeredSamples ? 0.5 : 0
+            let rfc = clip(rowF-offset, min: 0, max: Float(H - 1)), cfc = clip(colF-offset, min: 0, max: Float(Wd - 1))
             if let masks = viewMasks {
                 // Only solid foreground is trusted; ignore anti-aliased cutout edges.
                 let alpha = MeshRender.bilinear(masks[vi], rfc, cfc).reshaped([K])
