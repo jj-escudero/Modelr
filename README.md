@@ -71,3 +71,22 @@ unzip it, and move `Modelr.app` to Applications. remove from quarentine:
 ```sh
 xattr -dr com.apple.quarantine /Applications/Modelr.app
 ```
+
+**Automatic pre-delivery texture check.** With *Project and validate references* enabled,
+multiview and imported-mesh Paint runs align the available transparent cutouts and select
+the most face-on visible photograph per texel. After baking and filling the atlas,
+Paint renders the actual albedo from each reference camera (up to 768 px for the check).
+It projects a bounded color correction and keeps it only if mean visible RGB error
+improves without a material regression in any comparable view. This is a deterministic
+check, not another diffusion run. It happens before the new textured version is saved.
+Missing views are not evidence: an unseen sole can still require a better bottom
+reference (rotate the working top/bottom image 180° if necessary).
+
+**Experimental PBR diffusion guides.** In Paint settings, *Guide diffusion with all views*
+enables up to six snapshotted guides in the **denoising** stage, independently of
+*Project and validate references*. The reference UNet encodes the supplied views; the
+denoiser attends to their combined appearance features. The front remains the global
+DINO guide. There are no learned camera labels for these extra reference tokens: use
+projection as well when precise placement matters. This switch is off by default,
+doesn't change the geometry model and isn't needed to open older Paint versions.
+Paint history shows the number of AI guides for new generations.

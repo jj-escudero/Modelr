@@ -85,7 +85,7 @@ final class PaintEngine {
     /// use the same strings the RGB path emits, so `mapPaintStage` maps them into the
     /// same reducer stages ("Baking textures" still matches the "Baking" prefix).
     @discardableResult
-    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
+    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], diffusionViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
                   weightsRoot: URL, res: Int, steps: Int, tex: Int, superres: Bool, seed: UInt64,
                   viewsDir: URL,
                   onProgress: @escaping (String, Double?) -> Void,
@@ -118,7 +118,7 @@ final class PaintEngine {
                         viewIdx += 1
                         try? data.write(to: u)
                         onViews(u)
-                    })
+                    }, diffusionReferencePaths: diffusionViews.mapValues(\.path))
             } catch {
                 self.cachedKey = nil; self.cachedPipe = nil      // failed load → retry fresh next time
                 onFinish(.failure("Couldn't paint the mesh: \(error.localizedDescription)"))

@@ -358,6 +358,12 @@ final class ProjectStore {
         save()
     }
 
+    func setDiffusionReferences(_ enabled:Bool, for id:Project.ID) {
+        guard let i=projects.firstIndex(where:{ $0.id == id }) else { return }
+        projects[i].paintDiffusionReferencesRaw=enabled
+        save()
+    }
+
     func setPaintDenseBake(_ on: Bool, for id: Project.ID) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
         projects[i].paintDenseBake = on
@@ -841,7 +847,7 @@ final class ProjectStore {
                 try? FileManager.default.removeItem(at: paintInput)
                 throw StagingError.snapshotFailed("the imported-mesh references")
             }
-        } else if settings.projectReferences, shape.shapeModel == .multiview {
+        } else if settings.projectReferences || settings.diffusionReferences, shape.shapeModel == .multiview {
             for view in Self.requiredSideViews {
                 if let name = shape.multiViewImagesRaw?[view] {
                     let url = dir.appendingPathComponent(name)
@@ -944,6 +950,7 @@ final class ProjectStore {
         gen.paintPreservedUVRaw = staged.preservedUV != nil
         gen.paintProjectedReferencesRaw = s.projectReferences && !staged.referenceViews.isEmpty
         gen.paintDenseBakeUsedRaw = staged.denseMesh != nil
+        gen.paintDiffusionReferenceCountRaw = s.diffusionReferences ? max(1, staged.referenceViews.count) : 1
         gen.triangleLimitRaw = staged.triangleLimit
         gen.triangleCountRaw = actual
         gen.originalTriangleCountRaw = src.originalTriangleCountRaw

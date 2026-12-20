@@ -249,6 +249,7 @@ struct PaintSettings {
     let seed: UInt64?
     var projectReferences: Bool = true
     var denseBake: Bool = true
+    var diffusionReferences: Bool = false
 }
 
 /// Whether a saved version is an untextured shape or a textured paint result.
@@ -286,6 +287,7 @@ struct Project: Identifiable, Codable, Hashable {
     var paintSuperresRaw: Bool?
     var paintFacesRaw: Int?
     var paintSeedRaw: UInt64?
+    var paintDiffusionReferencesRaw: Bool?
     var paintProjectReferencesRaw: Bool?
     var paintDenseBakeRaw: Bool?
     var importedMeshNameRaw: String?
@@ -433,12 +435,14 @@ struct Project: Identifiable, Codable, Hashable {
         if paintAdvanced {
             return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
                                  tex: paintTex, superres: paintSuperres, faces: paintFaces,
-                                 seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake)
+                                 seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
         }
         let q = paintQuality
         return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
                              superres: q.superres, faces: q.faces, seed: nil,
-                             projectReferences: paintProjectReferences, denseBake: paintDenseBake)
+                             projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
     }
 }
 
@@ -465,6 +469,7 @@ struct Generation: Identifiable, Codable, Hashable {
     var importedOriginalFileName: String? = nil
     var importedUVFileName: String? = nil
     var paintPreservedUVRaw: Bool? = nil
+    var paintDiffusionReferenceCountRaw: Int? = nil
     var paintProjectedReferencesRaw: Bool? = nil
     var paintDenseBakeUsedRaw: Bool? = nil
     var multiViewImagesRaw: [String: String]? = nil

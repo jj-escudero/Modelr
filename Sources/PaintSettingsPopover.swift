@@ -23,11 +23,21 @@ struct PaintSettingsPopover: View {
 
                 Divider()
 
-                Toggle("Project original multiview images", isOn: Binding(
+                if project.paintModel == .large && (project.isImportedMesh || project.shapeModel == .multiview) {
+                    Toggle("Guide diffusion with all views",isOn:Binding(
+                        get:{ store.project(projectID)?.paintDiffusionReferencesRaw == true },
+                        set:{ store.setDiffusionReferences($0,for:projectID) }))
+                        .toggleStyle(.switch)
+                    Text("Experimental PBR: give the denoiser every available guide (up to six). Front stays the global guide. Uses more GPU memory and time. Independent of projection below.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Toggle("Project and validate references", isOn: Binding(
                     get: { store.project(projectID)?.paintProjectReferences ?? true },
                     set: { store.setPaintProjection($0, for: projectID) }))
                     .toggleStyle(.switch)
                 Text(project.isImportedMesh ? "Uses one to six transparent orthographic references; AI fills uncovered areas." : "Uses four to six transparent orthographic references; top/bottom are optional, AI fills uncovered areas.")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Text("Before saving, Paint checks the rendered albedo against each projected reference and keeps a correction only if the comparison improves.")
                     .font(.caption2).foregroundStyle(.secondary)
                 Toggle("Bake from high-detail mesh", isOn: Binding(
                     get: { store.project(projectID)?.paintDenseBake ?? true },

@@ -87,6 +87,15 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         let legacy = try reload.stagePaintRun(for: p.id)
         XCTAssertNil(legacy.denseMesh)
         XCTAssertTrue(legacy.referenceViews.isEmpty)
+        // The AI guide set is independent of the final projection switch.
+        reload.setPaintModel(.large,for:p.id)
+        reload.setDiffusionReferences(true,for:p.id)
+        let guided=try reload.stagePaintRun(for:p.id)
+        XCTAssertTrue(guided.settings.diffusionReferences)
+        XCTAssertFalse(guided.settings.projectReferences)
+        XCTAssertEqual(Set(guided.referenceViews.keys),Set(["front","left","back","right"]))
+        reload.setPaintModel(.small,for:p.id)
+        XCTAssertFalse(try reload.stagePaintRun(for:p.id).settings.diffusionReferences)
         reload.deleteGeneration(staged.genID, for: p.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.denseMesh.path))
     }

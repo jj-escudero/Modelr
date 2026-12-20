@@ -130,8 +130,10 @@ public final class PaintPipeline {
                                    from source: MeshRender, dense: MeshRender?,
                                    fallback: MLXArray, covered: MLXArray,
                                    onProgress: ((String, Float) -> Void)?,
-                                   isCancelled: () -> Bool) throws -> (MLXArray, MLXArray) {
-        if paths.isEmpty || isCancelled() { return (fallback, covered) }
+                                   isCancelled: () -> Bool,
+                                   finish: (MLXArray, MLXArray) -> MLXArray) throws -> MLXArray {
+        if isCancelled() { throw CancellationError() }
+        if paths.isEmpty { return finish(fallback, covered) }
         guard paths["front"] != nil else { throw NSError(domain: "PaintProjection", code: 3, userInfo: [NSLocalizedDescriptionKey: "A front reference is required."]) }
         onProgress?("Baking original multiview references", 0.96)
         let size = max(1024, min(tex, 2048))
@@ -144,9 +146,10 @@ public final class PaintPipeline {
         var colors: [MLXArray] = [], masks: [MLXArray] = []
         for i in indices {
             let key = keys[i], angle = azims[i], elevation = elevs[i]
-            if isCancelled() { return (fallback, covered) }
+            if isCancelled() { throw CancellationError() }
             guard let path = paths[key], let bounds = source.projectedBounds(elevation, angle, size),
-                  let aligned = ImageX.alignedReference(path, size: size, bounds: bounds) else {
+                  let aligned = ImageX.alignedReference(path, size: size, bounds: bounds,
+                                                        silhouette: source.silhouette(elevation, angle, size: 256)) else {
                 throw NSError(domain: "PaintProjection", code: 1, userInfo: [
                     NSLocalizedDescriptionKey: "The \(key) reference must be a readable image with a transparent background. Disable reference projection to use AI-only painting."
                 ])
@@ -156,7 +159,7 @@ public final class PaintPipeline {
         }
         let (projected, seen) = target.bakeMulti([colors], elevations, angles,
                                                 textureSize: tex, exp: 6, viewMasks: masks,
-                                                sourceRenderer: dense)
+                                                sourceRenderer: dense, dominantView: true)
         // Direct projection wins where the input actually covers the visible surface.
         // We never overwrite the metallic/roughness map with RGB reference pixels.
         guard sum(seen.asType(.int32)).item(Int.self) > 0 else {
@@ -168,7 +171,14 @@ public final class PaintPipeline {
         let combined = MLX.where(mask, projected[0], fallback)
         let union = seen .|| covered
         eval(combined, union)
-        return (combined, union)
+        let first = finish(combined,union)
+        eval(first)
+        if isCancelled() { throw CancellationError() }
+        onProgress?("Validating texture against \(indices.count) reference views", 0.975)
+        return try ReferenceValidation.run(atlas:first, target:target, dense:dense,
+                    colors:colors, masks:masks, elevations:elevations, angles:angles,
+                    seen:seen, strength:1, isCancelled:isCancelled,
+                    report:{ onProgress?($0,0.99) })
     }
 
     private func atlasGeometry(_ mesh: LoadedMesh) -> (vertices: [Float], faces: [UInt32], uv: [Float])? {
@@ -200,13 +210,12 @@ public final class PaintPipeline {
         let target = MeshRender()
         target.loadMesh(atlas.vertices, atlas.faces, normalizedLike: dense)
         target.setUV(atlas.uv, flipV: false)
-        let (color, coverage) = try projectReferences(referencePaths, onto: target,
+        let color = try projectReferences(referencePaths, onto: target,
                                                      from: dense ?? target, dense: dense,
                                                      fallback: zeros([tex, tex, 3]),
                                                      covered: zeros([tex, tex]).asType(.bool),
-                                                     onProgress: nil, isCancelled: { false })
-        let n = sum(coverage.asType(.int32)).item(Int.self)
-        guard n > 0, let png = pngData(MeshRender.inpaint(color, coverage)) else { return nil }
+                                                     onProgress: nil, isCancelled: { false }, finish: target.fillProjected)
+        guard let png = pngData(color) else { return nil }
         return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, albedoPNG: png)
     }
 
@@ -250,7 +259,7 @@ public final class PaintPipeline {
         let (sig, ts) = uniPCSchedule(steps)
         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)
         MLXRandom.seed(seed)
-        var latents = MLXRandom.normal([1, N, h, h, 4])
+        var latents = MLXRandom.normal([1,N,h,h,4])
         let ced = wrap.prepare(refLat: refLat)
         let neg = zeros(gen.shape)
         let camGen = (0..<N).map { Int32($0) }
@@ -260,8 +269,8 @@ public final class PaintPipeline {
             let vc = wrap.predict(latents, tArr, text: gen, normalLat: normalLat, positionLat: positionLat, camGen: camGen, ced: ced, mvaScale: 1, refScale: 1)
             let vu = wrap.predict(latents, tArr, text: neg, normalLat: normalLat, positionLat: positionLat, camGen: camGen, ced: nil, mvaScale: 1, refScale: 0)
             latents = sched.step(vu + guidance * (vc - vu), t, latents); eval(latents)
-            onProgress?("Painting (\(i+1)/\(steps))", 0.15 + 0.6 * Float(i + 1) / Float(steps))
-            if let onViews, i % 3 == 2 || i == steps - 1 {
+            onProgress?("Painting (\(i+1)/\(ts.count))", 0.15 + 0.6 * Float(i + 1) / Float(ts.count))
+            if let onViews, i % 3 == 2 || i == ts.count - 1 {
                 let prev = clip((vae.decode(latents[0] / sf) + 1) / 2, min: 0, max: 1)   // [N,H,W,3]
                 let grid = concatenated((0..<N).map { prev[$0] }, axis: 1)
                 if let d = pngData(grid) { onViews(d) }
@@ -282,11 +291,13 @@ public final class PaintPipeline {
         onProgress?("Baking texture", 0.93)
         let (texs, covered) = R.bakeMulti([views], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source)
         guard !isCancelled() else { return nil }
-        let (color, coverage) = try projectReferences(referencePaths, onto: R, from: controlRenderer,
-                                                       dense: source, fallback: texs[0], covered: covered,
-                                                       onProgress: onProgress, isCancelled: isCancelled)
+        let texC = try projectReferences(referencePaths, onto: R, from: controlRenderer,
+                dense: source, fallback: texs[0], covered: covered, onProgress:onProgress,
+                isCancelled:isCancelled) { color, coverage in
+            return referencePaths.isEmpty ? MeshRender.inpaint(color, coverage) : R.fillProjected(color, coverage)
+        }
         guard !isCancelled() else { return nil }
-        let texC = MeshRender.inpaint(color, coverage); eval(texC)
+        eval(texC)
         guard let albedoPNG = pngData(texC) else { return nil }
         onProgress?("Done", 1.0)
         return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, albedoPNG: albedoPNG)
@@ -303,7 +314,8 @@ public final class PaintPipeline {
                          debugPathPrefix: String? = nil,
                          onProgress: ((String, Float) -> Void)? = nil,
                          isCancelled: () -> Bool = { false },
-                         onViews: ((Data) -> Void)? = nil) throws -> PBRPaintResult? {
+                         onViews: ((Data) -> Void)? = nil,
+                         diffusionReferencePaths: [String:String] = [:]) throws -> PBRPaintResult? {
         onProgress?("Loading paint model", 0.02)
         let (vae, wrap, dino, srModel) = try loadPBR()
         if isCancelled() { return nil }
@@ -329,7 +341,7 @@ public final class PaintPipeline {
         func enc(_ imgs: [MLXArray]) -> MLXArray { vae.encodeMean(stacked(imgs) * 2 - 1) * sf }
         let normalLat = enc(normals).expandedDimensions(axis: 0)               // [1,N,h,w,4]
         let positionLat = enc(positions).expandedDimensions(axis: 0)
-        let refLat = enc([prepRGB(imagePath, res)]).expandedDimensions(axis: 0) // [1,1,h,w,4]
+        let refLat = PBRWrapper.referenceLatents(front:imagePath,additional:diffusionReferencePaths,size:res,encode:enc)
         let di = imagenetNorm(prepRGB(imagePath, 518)).expandedDimensions(axis: 0)
         let dinoHS = dino(di)                                                   // [1,1370,1536]
         let posmap = stacked(positions).expandedDimensions(axis: 0)            // [1,N,res,res,3]
@@ -340,7 +352,7 @@ public final class PaintPipeline {
         let (sig, ts) = uniPCSchedule(steps)
         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)
         MLXRandom.seed(seed)
-        var latents = MLXRandom.normal([1, 2, N, h, h, 4])                     // dim 1: [albedo, mr]
+        var latents = MLXRandom.normal([1,2,N,h,h,4])
         let (ced, dinoTok, rope) = wrap.prepare(refLat: refLat, dinoHidden: dinoHS, posmap: posmap, H: h, nGen: N)
         let dinoZero = zeros(dinoTok.shape)
         let nb = 1 * 2 * N
@@ -350,8 +362,8 @@ public final class PaintPipeline {
             let vc = wrap.predict(latents, tArr, normalLat: normalLat, positionLat: positionLat, ced: ced, dino: dinoTok, rope: rope, mvaScale: 1, refScale: 1)
             let vu = wrap.predict(latents, tArr, normalLat: normalLat, positionLat: positionLat, ced: nil, dino: dinoZero, rope: rope, mvaScale: 1, refScale: 0)
             latents = sched.step(vu + guidance * (vc - vu), t, latents); eval(latents)
-            onProgress?("Painting (\(i+1)/\(steps))", 0.15 + 0.6 * Float(i + 1) / Float(steps))
-            if let onViews, i % 3 == 2 || i == steps - 1 {
+            onProgress?("Painting (\(i+1)/\(ts.count))", 0.15 + 0.6 * Float(i + 1) / Float(ts.count))
+            if let onViews, i % 3 == 2 || i == ts.count - 1 {
                 let prev = clip((vae.decode(latents[0, 0] / sf) + 1) / 2, min: 0, max: 1)   // albedo [N,H,W,3]
                 let grid = concatenated((0..<N).map { prev[$0] }, axis: 1)
                 if let d = pngData(grid) { onViews(d) }
@@ -378,11 +390,13 @@ public final class PaintPipeline {
         onProgress?("Baking textures", 0.93)
         let (texs, covered) = R.bakeMulti([alb, mr], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source)
         guard !isCancelled() else { return nil }
-        let (color, coverage) = try projectReferences(referencePaths, onto: R, from: controlRenderer,
-                                                       dense: source, fallback: texs[0], covered: covered,
-                                                       onProgress: onProgress, isCancelled: isCancelled)
+        let texA = try projectReferences(referencePaths, onto: R, from: controlRenderer,
+                dense: source, fallback: texs[0], covered: covered, onProgress:onProgress,
+                isCancelled:isCancelled) { color, coverage in
+            return referencePaths.isEmpty ? MeshRender.inpaint(color, coverage) : R.fillProjected(color, coverage)
+        }
         guard !isCancelled() else { return nil }
-        let texA = MeshRender.inpaint(color, coverage), texM = MeshRender.inpaint(texs[1], covered)
+        let texM = MeshRender.inpaint(texs[1], covered)
         eval(texA, texM)
         if let p = debugPathPrefix {
             // debug: render the texture back onto the mesh (bypasses GLB) at 3 angles

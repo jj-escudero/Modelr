@@ -114,7 +114,8 @@ struct VersionHistoryView: View {
     /// Metadata line; the default Full quant is omitted (it's the boring case).
     private func metaLine(_ gen: Generation) -> String {
         if gen.kind == .paint {
-            return "Textured · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px"
+            let guides = gen.paintDiffusionReferenceCountRaw ?? 1
+            return "Textured · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px · \(guides) AI guide\(guides == 1 ? "" : "s")"
         }
         return gen.quantization == .full
             ? "\(gen.steps) steps"
