@@ -4,6 +4,7 @@ import Foundation
 enum ModelID: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case shapeSmall = "shape-small"
     case shapeLarge = "shape-large"
+    case shapeMultiview = "shape-multiview"
     case paintSmall = "paint-small"
     case paintLarge = "paint-large"
 
@@ -14,7 +15,7 @@ enum ModelID: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
 
     var kind: EngineKind {
         switch self {
-        case .shapeSmall, .shapeLarge: return .shape
+        case .shapeSmall, .shapeLarge, .shapeMultiview: return .shape
         case .paintSmall, .paintLarge: return .paint
         }
     }
@@ -59,6 +60,18 @@ struct CatalogModel: Sendable {
 /// and replace the `all` array below with its output.
 enum ModelCatalog {
     static let all: [CatalogModel] = [
+        CatalogModel(
+            id: .shapeMultiview,
+            displayName: "Shape · Multiview",
+            detail: "Hunyuan3D-2mv · 4 views",
+            repo: "tencent/Hunyuan3D-2mv",
+            revision: "0876605",
+            files: [
+                CatalogFile(path: "hunyuan3d-dit-v2-mv/config.yaml", bytes: 1_608,
+                            sha256: "315fd5bf601d1d103130b9fda202f1bd28eda495e68ed1621bc823d5519c5e5b"),
+                CatalogFile(path: "hunyuan3d-dit-v2-mv/model.fp16.safetensors", bytes: 4_928_151_562,
+                            sha256: "d36f5881bcdc56726b73e517cd444c13c60732431622da7268145355c8d38e9c"),
+            ]),
         CatalogModel(
             id: .shapeSmall,
             displayName: "Shape · Small",
@@ -140,7 +153,7 @@ enum ModelCatalog {
     /// Best quality: large pair (~13.6 GB).
     static let bestQuality: Set<ModelID> = [.shapeLarge, .paintLarge]
     /// Everything (~21.3 GB).
-    static let everything: Set<ModelID> = Set(ModelID.allCases)
+    static let everything: Set<ModelID> = [.shapeSmall, .shapeLarge, .paintSmall, .paintLarge]
 
     static func totalBytes(of models: Set<ModelID>) -> Int64 {
         models.reduce(0) { $0 + model($1).totalBytes }

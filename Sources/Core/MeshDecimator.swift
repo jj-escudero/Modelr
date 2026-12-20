@@ -60,6 +60,32 @@ enum MeshDecimator {
                                   collapses: collapses))
     }
 
+    /// Strict mode for generation: never silently return a mesh above the requested cap.
+    static func limit(positions: [SIMD3<Float>], faces: [SIMD3<UInt32>],
+                      maximum: Int) throws -> (positions: [SIMD3<Float>], faces: [SIMD3<UInt32>], stats: Stats) {
+        let result = decimate(positions: positions, faces: faces, faceBudget: maximum)
+        guard maximum > 0, !result.faces.isEmpty, result.faces.count <= maximum,
+              result.positions.count >= 3,
+              result.positions.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
+            throw NSError(domain: "MeshDecimator", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "Couldn't safely reach the triangle limit of \(maximum). Try a higher limit."
+            ])
+        }
+        return result
+    }
+
+    /// Read and validate just the common binary mesh header and file length.
+    static func triangleCount(at url: URL, textured: Bool = false) -> Int? {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        guard let header = try? file.read(upToCount: 8), header.count == 8,
+              let size = try? file.seekToEnd() else { return nil }
+        let n = Int(header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: Int32.self) })
+        let m = Int(header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) })
+        guard n > 0, m > 0, size == UInt64(8 + n * (textured ? 32 : 24) + m * 12) else { return nil }
+        return m
+    }
+
     /// Read a `.mesh` file, decimate to the face budget if it's over, and write the
     /// result to `dst` (recomputing area-weighted normals to match the rest of the app).
     @discardableResult

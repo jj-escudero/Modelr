@@ -270,6 +270,74 @@ public enum ImageX {
 
     // MARK: - Public-facing helpers used by the free functions below
 
+    /// Align an original transparent reference to the mesh's projected silhouette bounds.
+    /// Keep source pixels (instead of diffusion output); return straight RGB and foreground mask.
+    static func alignedReference(_ path: String, size: Int,
+                                 bounds: (minX: Float, maxX: Float, minY: Float, maxY: Float),
+                                 silhouette: [UInt8]? = nil)
+        -> (rgb: MLXArray, mask: MLXArray)? {
+        guard let dec = decodeStraightRGBA(path), dec.width > 1, dec.height > 1 else { return nil }
+        var x0 = dec.width, y0 = dec.height, x1 = -1, y1 = -1
+        var transparent = false
+        var spans = [(Int,Int)](repeating: (dec.width,-1), count: dec.height)
+        for y in 0..<dec.height {
+            for x in 0..<dec.width {
+                let a = dec.rgba[(y * dec.width + x) * 4 + 3]
+                if a < 0.1 { transparent = true }
+                if a > 0.9 { spans[y].0 = min(spans[y].0,x); spans[y].1 = x; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }
+            }
+        }
+        guard dec.hasAlpha, transparent, x1 > x0, y1 > y0 else { return nil }
+        let source = MLXArray(dec.rgba, [dec.height, dec.width, 4])
+        let columns = MLXArray((0..<size).map { Float($0) })
+        let rows = MLXArray((0..<size).map { Float($0) })
+        let xs = (columns - bounds.minX) * (Float(x1 - x0) / (bounds.maxX - bounds.minX)) + Float(x0)
+        let ys = (rows - bounds.minY) * (Float(y1 - y0) / (bounds.maxY - bounds.minY)) + Float(y0)
+        // Match horizontal contours conservatively per row. Reject mismatched poses
+        // (e.g. arms vs torso); smooth corrections to avoid scanline discontinuities.
+        var gridX = broadcast(xs.reshaped([1,size]), to: [size,size])
+        if let silhouette, silhouette.count == 256*256 {
+            let contours: [(Int,Int)?] = (0..<256).map { sy in
+                let base=sy*256, line=silhouette[base..<base+256]
+                guard let l=line.firstIndex(of:1), let r=line.lastIndex(of:1), r-l>4 else { return nil }
+                return (l-base,r-base)
+            }
+            let sx = Float(x1-x0)/(bounds.maxX-bounds.minX)
+            var lo = [Float](repeating:0,count:size), hi = lo
+            for y in 0..<size {
+                let row = Int(((Float(y)-bounds.minY) * Float(y1-y0)/(bounds.maxY-bounds.minY) + Float(y0)).rounded())
+                guard spans.indices.contains(row) else { continue }
+                let sy = Int((Float(y)*255/Float(size-1)).rounded())
+                guard let (l,r)=contours[sy], spans[row].1 >= spans[row].0 else { continue }
+                let left = Float(l)*Float(size-1)/255, right = Float(r)*Float(size-1)/255
+                let a = Float(spans[row].0) - ((left-bounds.minX)*sx+Float(x0))
+                let b = Float(spans[row].1) - ((right-bounds.minX)*sx+Float(x0))
+                let limit = min(Float(x1-x0)*0.04,(right-left)*sx*0.2)
+                guard abs(a)<limit, abs(b)<limit else { continue }
+                let slope = (b-a)/(right-left)
+                lo[y] = a-left*slope; hi[y] = slope
+            }
+            func smooth(_ v:[Float]) -> MLXArray {
+                let radius=max(1,size/128)
+                var prefix:[Float]=[0]; prefix.reserveCapacity(size+1)
+                for n in v { prefix.append(prefix.last!+n) }
+                return MLXArray((0..<size).map { y -> Float in
+                    let a=max(0,y-radius), b=min(size,y+radius+1)
+                    return (prefix[b]-prefix[a])/Float(b-a)
+                }).reshaped([size,1])
+            }
+            let limit=Float(x1-x0)*0.04
+            gridX = gridX + clip(smooth(lo)+smooth(hi)*columns, min:-limit,max:limit)
+        }
+        let xf = gridX.reshaped([-1])
+        let yf = broadcast(ys.reshaped([size, 1]), to: [size, size]).reshaped([-1])
+        let valid = (xf .>= 0) .&& (xf .<= Float(dec.width - 1)) .&& (yf .>= 0) .&& (yf .<= Float(dec.height - 1))
+        let rgba = MeshRender.bilinear(source, clip(yf, min: 0, max: Float(dec.height - 1)),
+                                      clip(xf, min: 0, max: Float(dec.width - 1))).reshaped([size, size, 4])
+        let mask = rgba[0..., 0..., 3..<4] * valid.reshaped([size, size, 1]).asType(.float32)
+        return (rgba[0..., 0..., 0..<3], mask)
+    }
+
     /// Core of `prepRGB`: returns flat `size*size*3` Float in [0,1].
     static func prepRGBFlat(_ path: String, _ size: Int) -> [Float] {
         guard let dec = decodeStraightRGBA(path) else {

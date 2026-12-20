@@ -123,9 +123,106 @@ public final class PaintPipeline {
         log("DONE → \(outGLB)")
     }
 
+    /// Reproject cutout references into the exact render cameras, then bake only
+    /// foreground pixels with visibility and facing-angle weights. Preserve actual
+    /// reference colors; AI is used on uncovered texels (top/bottom if not supplied).
+    private func projectReferences(_ paths: [String: String], onto target: MeshRender,
+                                   from source: MeshRender, dense: MeshRender?,
+                                   fallback: MLXArray, covered: MLXArray,
+                                   onProgress: ((String, Float) -> Void)?,
+                                   isCancelled: () -> Bool,
+                                   finish: (MLXArray, MLXArray) -> MLXArray) throws -> MLXArray {
+        if isCancelled() { throw CancellationError() }
+        if paths.isEmpty { return finish(fallback, covered) }
+        guard paths["front"] != nil else { throw NSError(domain: "PaintProjection", code: 3, userInfo: [NSLocalizedDescriptionKey: "A front reference is required."]) }
+        onProgress?("Baking original multiview references", 0.96)
+        let size = max(1024, min(tex, 2048))
+        // Imports may supply only a front view. The optional cameras use precisely the
+        // same elevations and azimuths as Paint's six generated views.
+        let keys = ["front", "left", "back", "right", "top", "bottom"]
+        let indices = keys.indices.filter { paths[keys[$0]] != nil }
+        let elevations = indices.map { elevs[$0] }
+        let angles = indices.map { azims[$0] }
+        var colors: [MLXArray] = [], masks: [MLXArray] = []
+        for i in indices {
+            let key = keys[i], angle = azims[i], elevation = elevs[i]
+            if isCancelled() { throw CancellationError() }
+            guard let path = paths[key], let bounds = source.projectedBounds(elevation, angle, size),
+                  let aligned = ImageX.alignedReference(path, size: size, bounds: bounds,
+                                                        silhouette: source.silhouette(elevation, angle, size: 256)) else {
+                throw NSError(domain: "PaintProjection", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "The \(key) reference must be a readable image with a transparent background. Disable reference projection to use AI-only painting."
+                ])
+            }
+            colors.append(aligned.rgb); masks.append(aligned.mask)
+            eval(aligned.rgb, aligned.mask)
+        }
+        let (projected, seen) = target.bakeMulti([colors], elevations, angles,
+                                                textureSize: tex, exp: 6, viewMasks: masks,
+                                                sourceRenderer: dense, dominantView: true)
+        // Direct projection wins where the input actually covers the visible surface.
+        // We never overwrite the metallic/roughness map with RGB reference pixels.
+        guard sum(seen.asType(.int32)).item(Int.self) > 0 else {
+            throw NSError(domain: "PaintProjection", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "No reference pixels could be projected onto this mesh. Check its orientation and the transparent input images."
+            ])
+        }
+        let mask = seen.reshaped([tex, tex, 1])
+        let combined = MLX.where(mask, projected[0], fallback)
+        let union = seen .|| covered
+        eval(combined, union)
+        let first = finish(combined,union)
+        eval(first)
+        if isCancelled() { throw CancellationError() }
+        onProgress?("Validating texture against \(indices.count) reference views", 0.975)
+        return try ReferenceValidation.run(atlas:first, target:target, dense:dense,
+                    colors:colors, masks:masks, elevations:elevations, angles:angles,
+                    seen:seen, strength:1, isCancelled:isCancelled,
+                    report:{ onProgress?($0,0.99) })
+    }
+
+    private func atlasGeometry(_ mesh: LoadedMesh) -> (vertices: [Float], faces: [UInt32], uv: [Float])? {
+        if let uv = mesh.uvs {
+            guard uv.count == mesh.vertexCount * 2,
+                  uv.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
+            return (mesh.vertices, mesh.faces, uv)
+        }
+        guard let uw = xatlasUnwrap(vertices: mesh.vertices, vertexCount: mesh.vertexCount,
+                                    faces: mesh.faces, faceCount: mesh.faceCount) else { return nil }
+        var v = [Float](repeating: 0, count: uw.vertexCount * 3)
+        for i in 0..<uw.vertexCount {
+            let from = Int(uw.vmapping[i]) * 3
+            for axis in 0..<3 { v[i*3+axis] = mesh.vertices[from+axis] }
+        }
+        var uv = uw.uvs
+        for i in 0..<(uv.count/2) { uv[i*2+1] = 1 - uv[i*2+1] }
+        return (v, uw.indices, uv)
+    }
+
+    /// Weight-free diagnostic / preview of the same reference projection path used
+    /// after diffusion. Uncovered pixels are filled from projected colors only.
+    public func projectRGB(mesh: LoadedMesh, denseMesh: LoadedMesh? = nil,
+                           referencePaths: [String: String]) throws -> PaintResult? {
+        guard referencePaths["front"] != nil, let atlas = atlasGeometry(mesh) else { return nil }
+        let dense = denseMesh.map { mesh -> MeshRender in
+            let r = MeshRender(); r.loadMesh(mesh.vertices, mesh.faces); return r
+        }
+        let target = MeshRender()
+        target.loadMesh(atlas.vertices, atlas.faces, normalizedLike: dense)
+        target.setUV(atlas.uv, flipV: false)
+        let color = try projectReferences(referencePaths, onto: target,
+                                                     from: dense ?? target, dense: dense,
+                                                     fallback: zeros([tex, tex, 3]),
+                                                     covered: zeros([tex, tex]).asType(.bool),
+                                                     onProgress: nil, isCancelled: { false }, finish: target.fillProjected)
+        guard let png = pngData(color) else { return nil }
+        return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, albedoPNG: png)
+    }
+
     /// 2.0 RGB paint: geometry + reference image → unwrapped geometry + baked base-color texture.
     /// Polls `isCancelled` (returns nil if it fires); streams decoded view grids via `onViews`.
-    public func paintRGB(mesh: LoadedMesh, imagePath: String, guidance: Float = 2.0,
+    public func paintRGB(mesh: LoadedMesh, imagePath: String, denseMesh: LoadedMesh? = nil,
+                         referencePaths: [String: String] = [:], guidance: Float = 2.0,
                          seed: UInt64 = 0,
                          onProgress: ((String, Float) -> Void)? = nil,
                          isCancelled: () -> Bool = { false },
@@ -135,15 +232,22 @@ public final class PaintPipeline {
         if isCancelled() { return nil }
 
         onProgress?("Unwrapping UVs", 0.05)
-        guard let uw = xatlasUnwrap(vertices: mesh.vertices, vertexCount: mesh.vertexCount,
-                                    faces: mesh.faces, faceCount: mesh.faceCount) else { return nil }
-        var V = [Float](repeating: 0, count: uw.vertexCount * 3)
-        for i in 0..<uw.vertexCount { let o = Int(uw.vmapping[i]) * 3; V[i*3] = mesh.vertices[o]; V[i*3+1] = mesh.vertices[o+1]; V[i*3+2] = mesh.vertices[o+2] }
-        let R = MeshRender(); R.loadMesh(V, uw.indices); R.setUV(uw.uvs, flipV: true)
+        guard let atlas = atlasGeometry(mesh) else { return nil }
+        // Preserve the detailed surface for diffusion controls, but unwrap and bake
+        // only the export target. Both renderers use exactly the same world frame.
+        let source = denseMesh.map { mesh -> MeshRender in
+            let renderer = MeshRender()
+            renderer.loadMesh(mesh.vertices, mesh.faces)
+            return renderer
+        }
+        let R = MeshRender()
+        R.loadMesh(atlas.vertices, atlas.faces, normalizedLike: source)
+        R.setUV(atlas.uv, flipV: false)
+        let controlRenderer = source ?? R
         if isCancelled() { return nil }
 
         onProgress?("Rendering control maps", 0.1)
-        let ctrl = zip(elevs, azims).map { R.renderControl($0.0, $0.1, res) }
+        let ctrl = zip(elevs, azims).map { controlRenderer.renderControl($0.0, $0.1, res) }
         let normals = ctrl.map { $0.0 }, positions = ctrl.map { $0.1 }
         func enc(_ imgs: [MLXArray]) -> MLXArray { vae.encodeMean(stacked(imgs) * 2 - 1) * sf }
         let normalLat = enc(normals).expandedDimensions(axis: 0)
@@ -155,7 +259,7 @@ public final class PaintPipeline {
         let (sig, ts) = uniPCSchedule(steps)
         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)
         MLXRandom.seed(seed)
-        var latents = MLXRandom.normal([1, N, h, h, 4])
+        var latents = MLXRandom.normal([1,N,h,h,4])
         let ced = wrap.prepare(refLat: refLat)
         let neg = zeros(gen.shape)
         let camGen = (0..<N).map { Int32($0) }
@@ -165,8 +269,8 @@ public final class PaintPipeline {
             let vc = wrap.predict(latents, tArr, text: gen, normalLat: normalLat, positionLat: positionLat, camGen: camGen, ced: ced, mvaScale: 1, refScale: 1)
             let vu = wrap.predict(latents, tArr, text: neg, normalLat: normalLat, positionLat: positionLat, camGen: camGen, ced: nil, mvaScale: 1, refScale: 0)
             latents = sched.step(vu + guidance * (vc - vu), t, latents); eval(latents)
-            onProgress?("Painting (\(i+1)/\(steps))", 0.15 + 0.6 * Float(i + 1) / Float(steps))
-            if let onViews, i % 3 == 2 || i == steps - 1 {
+            onProgress?("Painting (\(i+1)/\(ts.count))", 0.15 + 0.6 * Float(i + 1) / Float(ts.count))
+            if let onViews, i % 3 == 2 || i == ts.count - 1 {
                 let prev = clip((vae.decode(latents[0] / sf) + 1) / 2, min: 0, max: 1)   // [N,H,W,3]
                 let grid = concatenated((0..<N).map { prev[$0] }, axis: 1)
                 if let d = pngData(grid) { onViews(d) }
@@ -185,13 +289,18 @@ public final class PaintPipeline {
         if isCancelled() { return nil }
 
         onProgress?("Baking texture", 0.93)
-        let (texs, covered) = R.bakeMulti([views], elevs, azims, textureSize: tex, weights: vw)
-        let texC = MeshRender.inpaint(texs[0], covered); eval(texC)
+        let (texs, covered) = R.bakeMulti([views], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source)
+        guard !isCancelled() else { return nil }
+        let texC = try projectReferences(referencePaths, onto: R, from: controlRenderer,
+                dense: source, fallback: texs[0], covered: covered, onProgress:onProgress,
+                isCancelled:isCancelled) { color, coverage in
+            return referencePaths.isEmpty ? MeshRender.inpaint(color, coverage) : R.fillProjected(color, coverage)
+        }
+        guard !isCancelled() else { return nil }
+        eval(texC)
         guard let albedoPNG = pngData(texC) else { return nil }
-        var uvOut = uw.uvs
-        for i in 0..<(uvOut.count / 2) { uvOut[i*2+1] = 1 - uvOut[i*2+1] }          // v-flip → viewer top-left
         onProgress?("Done", 1.0)
-        return PaintResult(vertices: V, faces: uw.indices, uvs: uvOut, albedoPNG: albedoPNG)
+        return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, albedoPNG: albedoPNG)
     }
 
     /// 2.1 PBR paint: geometry + reference image → unwrapped geometry + baked albedo and
@@ -199,31 +308,40 @@ public final class PaintPipeline {
     /// nil if it fires), streams decoded albedo view grids via `onViews`, reports stages via
     /// `onProgress`. Debug artifacts are written only when `debugPathPrefix` is set (the CLI
     /// passes the output GLB path): `<prefix>.views.png` and `<prefix>.rendercheck.png`.
-    public func paintPBR(mesh: LoadedMesh, imagePath: String, guidance: Float = 3.0,
+    public func paintPBR(mesh: LoadedMesh, imagePath: String, denseMesh: LoadedMesh? = nil,
+                         referencePaths: [String: String] = [:], guidance: Float = 3.0,
                          seed: UInt64 = 0,
                          debugPathPrefix: String? = nil,
                          onProgress: ((String, Float) -> Void)? = nil,
                          isCancelled: () -> Bool = { false },
-                         onViews: ((Data) -> Void)? = nil) throws -> PBRPaintResult? {
+                         onViews: ((Data) -> Void)? = nil,
+                         diffusionReferencePaths: [String:String] = [:]) throws -> PBRPaintResult? {
         onProgress?("Loading paint model", 0.02)
         let (vae, wrap, dino, srModel) = try loadPBR()
         if isCancelled() { return nil }
 
         onProgress?("Unwrapping UVs", 0.05)
-        guard let uw = xatlasUnwrap(vertices: mesh.vertices, vertexCount: mesh.vertexCount,
-                                    faces: mesh.faces, faceCount: mesh.faceCount) else { return nil }
-        var V = [Float](repeating: 0, count: uw.vertexCount * 3)               // original geometry gathered by vmapping
-        for i in 0..<uw.vertexCount { let o = Int(uw.vmapping[i]) * 3; V[i*3] = mesh.vertices[o]; V[i*3+1] = mesh.vertices[o+1]; V[i*3+2] = mesh.vertices[o+2] }
-        let R = MeshRender(); R.loadMesh(V, uw.indices); R.setUV(uw.uvs, flipV: true)
+        guard let atlas = atlasGeometry(mesh) else { return nil }
+        // Preserve the detailed surface for diffusion controls, but unwrap and bake
+        // only the export target. Both renderers use exactly the same world frame.
+        let source = denseMesh.map { mesh -> MeshRender in
+            let renderer = MeshRender()
+            renderer.loadMesh(mesh.vertices, mesh.faces)
+            return renderer
+        }
+        let R = MeshRender()
+        R.loadMesh(atlas.vertices, atlas.faces, normalizedLike: source)
+        R.setUV(atlas.uv, flipV: false)
+        let controlRenderer = source ?? R
         if isCancelled() { return nil }
 
         onProgress?("Rendering control maps", 0.1)
-        let ctrl = zip(elevs, azims).map { R.renderControl($0.0, $0.1, res) }
+        let ctrl = zip(elevs, azims).map { controlRenderer.renderControl($0.0, $0.1, res) }
         let normals = ctrl.map { $0.0 }, positions = ctrl.map { $0.1 }
         func enc(_ imgs: [MLXArray]) -> MLXArray { vae.encodeMean(stacked(imgs) * 2 - 1) * sf }
         let normalLat = enc(normals).expandedDimensions(axis: 0)               // [1,N,h,w,4]
         let positionLat = enc(positions).expandedDimensions(axis: 0)
-        let refLat = enc([prepRGB(imagePath, res)]).expandedDimensions(axis: 0) // [1,1,h,w,4]
+        let refLat = PBRWrapper.referenceLatents(front:imagePath,additional:diffusionReferencePaths,size:res,encode:enc)
         let di = imagenetNorm(prepRGB(imagePath, 518)).expandedDimensions(axis: 0)
         let dinoHS = dino(di)                                                   // [1,1370,1536]
         let posmap = stacked(positions).expandedDimensions(axis: 0)            // [1,N,res,res,3]
@@ -234,7 +352,7 @@ public final class PaintPipeline {
         let (sig, ts) = uniPCSchedule(steps)
         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)
         MLXRandom.seed(seed)
-        var latents = MLXRandom.normal([1, 2, N, h, h, 4])                     // dim 1: [albedo, mr]
+        var latents = MLXRandom.normal([1,2,N,h,h,4])
         let (ced, dinoTok, rope) = wrap.prepare(refLat: refLat, dinoHidden: dinoHS, posmap: posmap, H: h, nGen: N)
         let dinoZero = zeros(dinoTok.shape)
         let nb = 1 * 2 * N
@@ -244,8 +362,8 @@ public final class PaintPipeline {
             let vc = wrap.predict(latents, tArr, normalLat: normalLat, positionLat: positionLat, ced: ced, dino: dinoTok, rope: rope, mvaScale: 1, refScale: 1)
             let vu = wrap.predict(latents, tArr, normalLat: normalLat, positionLat: positionLat, ced: nil, dino: dinoZero, rope: rope, mvaScale: 1, refScale: 0)
             latents = sched.step(vu + guidance * (vc - vu), t, latents); eval(latents)
-            onProgress?("Painting (\(i+1)/\(steps))", 0.15 + 0.6 * Float(i + 1) / Float(steps))
-            if let onViews, i % 3 == 2 || i == steps - 1 {
+            onProgress?("Painting (\(i+1)/\(ts.count))", 0.15 + 0.6 * Float(i + 1) / Float(ts.count))
+            if let onViews, i % 3 == 2 || i == ts.count - 1 {
                 let prev = clip((vae.decode(latents[0, 0] / sf) + 1) / 2, min: 0, max: 1)   // albedo [N,H,W,3]
                 let grid = concatenated((0..<N).map { prev[$0] }, axis: 1)
                 if let d = pngData(grid) { onViews(d) }
@@ -270,8 +388,15 @@ public final class PaintPipeline {
         if isCancelled() { return nil }
 
         onProgress?("Baking textures", 0.93)
-        let (texs, covered) = R.bakeMulti([alb, mr], elevs, azims, textureSize: tex, weights: vw)
-        let texA = MeshRender.inpaint(texs[0], covered), texM = MeshRender.inpaint(texs[1], covered)
+        let (texs, covered) = R.bakeMulti([alb, mr], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source)
+        guard !isCancelled() else { return nil }
+        let texA = try projectReferences(referencePaths, onto: R, from: controlRenderer,
+                dense: source, fallback: texs[0], covered: covered, onProgress:onProgress,
+                isCancelled:isCancelled) { color, coverage in
+            return referencePaths.isEmpty ? MeshRender.inpaint(color, coverage) : R.fillProjected(color, coverage)
+        }
+        guard !isCancelled() else { return nil }
+        let texM = MeshRender.inpaint(texs[1], covered)
         eval(texA, texM)
         if let p = debugPathPrefix {
             // debug: render the texture back onto the mesh (bypasses GLB) at 3 angles
@@ -279,10 +404,8 @@ public final class PaintPipeline {
             saveRGB(concatenated(dbg, axis: 1), "\(p).rendercheck.png")
         }
         guard let albedoPNG = pngData(texA), let mrPNG = pngData(texM) else { return nil }
-        var uvOut = uw.uvs
-        for i in 0..<(uvOut.count / 2) { uvOut[i*2+1] = 1 - uvOut[i*2+1] }          // v-flip → viewer top-left
         onProgress?("Done", 1.0)
-        return PBRPaintResult(vertices: V, faces: uw.indices, uvs: uvOut,
+        return PBRPaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv,
                               albedoPNG: albedoPNG, metallicRoughnessPNG: mrPNG)
     }
 }

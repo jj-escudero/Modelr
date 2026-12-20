@@ -27,7 +27,7 @@ final class ProjectStore {
     init(rootDir: URL? = nil) {
         self.rootDir = rootDir ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Modelr", isDirectory: true)
+            .appendingPathComponent("Modelr-Multiview", isDirectory: true)
         try? FileManager.default.createDirectory(at: projectsDir, withIntermediateDirectories: true)
         load()
     }
@@ -47,6 +47,46 @@ final class ProjectStore {
     }
 
     func inputVersion(_ id: Project.ID) -> Int { inputVersions[id] ?? 0 }
+
+    func multiviewURL(_ view: String, for project: Project) -> URL? {
+        guard let name = project.multiViewImagesRaw?[view] else { return nil }
+        let url = folder(for: project.id).appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private static let requiredSideViews = ["left", "back", "right"]
+    private static let optionalPaintViews = ["top", "bottom"]
+    private static var allExtraViews: [String] { requiredSideViews + optionalPaintViews }
+
+    func setMultiviewImage(_ image: NSImage, view: String, for id: Project.ID) {
+        guard Self.allExtraViews.contains(view),
+              let i = projects.firstIndex(where: { $0.id == id }), let data = image.pngData() else { return }
+        do {
+            let dir = folder(for: id)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let name = "view_\(view).png"
+            try data.write(to: dir.appendingPathComponent(name), options: .atomic)
+            var views = projects[i].multiViewImagesRaw ?? [:]; views[view] = name
+            projects[i].multiViewImagesRaw = views
+            inputVersions[id, default: 0] += 1
+            save()
+        } catch { importErrors[id] = "Couldn't import \(view) view: \(error.localizedDescription)" }
+    }
+    func setMultiviewImage(fromURL url: URL, view: String, for id: Project.ID) {
+        guard let image = NSImage(contentsOf: url) else { importErrors[id] = "Couldn't read image."; return }
+        setMultiviewImage(image, view: view, for: id)
+    }
+
+    /// Remove only the working image; immutable history snapshots remain intact.
+    func clearMultiviewImage(_ view: String, for id: Project.ID) {
+        guard Self.allExtraViews.contains(view),
+              let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        let url = folder(for: id).appendingPathComponent("view_\(view).png")
+        try? FileManager.default.removeItem(at: url)
+        projects[i].multiViewImagesRaw?.removeValue(forKey: view)
+        inputVersions[id, default: 0] += 1
+        save()
+    }
 
     private func clearInputFiles(in folderURL: URL) {
         let fm = FileManager.default
@@ -152,9 +192,9 @@ final class ProjectStore {
         let toRemove = projects[i].generations.filter { $0.id == genID || $0.sourceShapeID == genID }
         let removedIDs = Set(toRemove.map { $0.id })
         func fileNames(_ gen: Generation) -> [String] {
-            [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName,
+            [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName, gen.denseMeshFileName, gen.importedOriginalFileName, gen.importedUVFileName,
              gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName]
-                .compactMap { $0 }.filter { !$0.isEmpty }
+                .compactMap { $0 }.filter { !$0.isEmpty } + Array((gen.multiViewImagesRaw ?? [:]).values)
         }
         // Paint versions share their input/source/mask snapshots with the shape they
         // textured — never delete a file a surviving generation still references.
@@ -204,6 +244,19 @@ final class ProjectStore {
         } else {
             projects[i].inputImageName = nil   // snapshot missing → no working input
         }
+        if gen.shapeModel == .multiview {
+            let views = gen.multiViewImagesRaw ?? [:]
+            for view in Self.allExtraViews {
+                try? fm.removeItem(at: dir.appendingPathComponent("view_\(view).png"))
+            }
+            var restored: [String: String] = [:]
+            for (view, name) in views where Self.allExtraViews.contains(view) {
+                let dest = dir.appendingPathComponent("view_\(view).png")
+                try? fm.removeItem(at: dest)
+                if (try? fm.copyItem(at: dir.appendingPathComponent(name), to: dest)) != nil { restored[view] = dest.lastPathComponent }
+            }
+            projects[i].multiViewImagesRaw = restored
+        }
         inputVersions[id, default: 0] += 1
         save()
     }
@@ -220,6 +273,47 @@ final class ProjectStore {
         selection = project.id
         save()
         return project
+    }
+
+    /// Create a texture-only project from a validated, static source. The imported
+    /// mesh and its optional UV sidecar are immutable base generation snapshots.
+    @discardableResult
+    func importMesh(from url: URL, geometry: MeshImport.Geometry) throws -> Project {
+        var project = Project(name: url.deletingPathExtension().lastPathComponent)
+        project.importedMeshNameRaw = url.lastPathComponent
+        project.shapeModel = .multiview // reference grid, not a shape-engine job
+        project.preserveImportedUV = geometry.uvs != nil
+        let id = UUID(), dir = folder(for: project.id)
+        let stem = "gen_\(id.uuidString)"
+        let file = dir.appendingPathComponent(stem + ".mesh")
+        let original = dir.appendingPathComponent(stem + "_original." + url.pathExtension.lowercased())
+        let uv = dir.appendingPathComponent(stem + "_uv.bin")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: original)
+            try MeshDecimator.serialize(positions: geometry.positions, faces: geometry.faces).write(to: file)
+            if let data = geometry.uvData { try data.write(to: uv) }
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            throw error
+        }
+        var generation = Generation(id: id, createdAt: Date(), modelRaw: ShapeModel.multiview.rawValue,
+                                    quantRaw: Quantization.full.rawValue, steps: 0, removeBackground: false,
+                                    meshFileName: file.lastPathComponent, inputFileName: "", durationSeconds: nil)
+        generation.importedOriginalFileName = original.lastPathComponent
+        generation.importedUVFileName = geometry.uvs != nil ? uv.lastPathComponent : nil
+        generation.originalTriangleCountRaw = geometry.faces.count
+        generation.triangleCountRaw = geometry.faces.count
+        project.generations = [generation]
+        project.selectedGenerationID = id
+        projects.insert(project, at: 0); selection = project.id; save()
+        return project
+    }
+
+    func setPreserveImportedUV(_ on: Bool, for id: Project.ID) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].preserveImportedUV = on
+        save()
     }
 
     /// Remove the project and its folder. The runtime cancels any live jobs
@@ -243,6 +337,36 @@ final class ProjectStore {
     func setShapeModel(_ model: ShapeModel, for id: Project.ID) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
         projects[i].shapeModel = model
+        save()
+    }
+
+    func setTriangleLimit(_ limit: Int?, for id: Project.ID) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].triangleLimit = limit
+        save()
+    }
+
+    func setAutoPaint(_ enabled: Bool, for id: Project.ID) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].autoPaint = enabled
+        save()
+    }
+
+    func setPaintProjection(_ on: Bool, for id: Project.ID) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].paintProjectReferences = on
+        save()
+    }
+
+    func setDiffusionReferences(_ enabled:Bool, for id:Project.ID) {
+        guard let i=projects.firstIndex(where:{ $0.id == id }) else { return }
+        projects[i].paintDiffusionReferencesRaw=enabled
+        save()
+    }
+
+    func setPaintDenseBake(_ on: Bool, for id: Project.ID) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].paintDenseBake = on
         save()
     }
 
@@ -455,10 +579,13 @@ final class ProjectStore {
         let project: Project.ID
         let genID: UUID
         let mesh: URL
+        var denseMesh: URL { mesh.deletingPathExtension().appendingPathExtension("dense.mesh") }
         let input: URL
+        let extraViews: [String: URL]
         let source: URL?
         let mask: URL?
         let settings: RunSettings
+        let autoPaintSettings: PaintSettings?
         /// The concrete seed this run uses (resolved from settings.seed or random).
         let seed: UInt64
         let removeBackground: Bool
@@ -469,6 +596,7 @@ final class ProjectStore {
         case projectMissing
         case noInputImage
         case noShapeMesh
+        case missingViews
         case snapshotFailed(String)
 
         var errorDescription: String? {
@@ -476,6 +604,7 @@ final class ProjectStore {
             case .projectMissing: return "The project no longer exists."
             case .noInputImage: return "Add an image first."
             case .noShapeMesh: return "Generate a shape before painting."
+            case .missingViews: return "Add the left, back and right images first."
             case .snapshotFailed(let what): return "Couldn't snapshot \(what) for this run."
             }
         }
@@ -489,6 +618,17 @@ final class ProjectStore {
         }
         guard let image = imageURL(for: project) else { throw StagingError.noInputImage }
         let settings = project.resolvedSettings
+        var sourceViews: [String: URL] = [:]
+        if settings.model == .multiview {
+            for view in Self.requiredSideViews {
+                guard let url = multiviewURL(view, for: project) else { throw StagingError.missingViews }
+                sourceViews[view] = url
+            }
+            // Optional views are versioned for Paint only; ShapeEngine still consumes four cameras.
+            for view in Self.optionalPaintViews {
+                if let url = multiviewURL(view, for: project) { sourceViews[view] = url }
+            }
+        }
 
         let genID = UUID()
         let dir = folder(for: id)
@@ -500,6 +640,18 @@ final class ProjectStore {
             try FileManager.default.copyItem(at: image, to: genInput)
         } catch {
             throw StagingError.snapshotFailed("the input image")
+        }
+
+        var extraViews: [String: URL] = [:]
+        do {
+            for (view, input) in sourceViews {
+                let dest = dir.appendingPathComponent("gen_\(genID.uuidString)_\(view).png")
+                try FileManager.default.copyItem(at: input, to: dest)
+                extraViews[view] = dest
+            }
+        } catch {
+            for url in [genInput] + Array(extraViews.values) { try? FileManager.default.removeItem(at: url) }
+            throw StagingError.snapshotFailed("the multiview images")
         }
 
         // Snapshot the source + mask too, so this version's image can be re-edited.
@@ -520,14 +672,15 @@ final class ProjectStore {
 
         clearStreamFiles(for: id)
         return StagedShapeRun(project: id, genID: genID, mesh: output, input: genInput,
-                              source: genSource, mask: genMask, settings: settings,
+                              extraViews: extraViews, source: genSource, mask: genMask, settings: settings,
+                              autoPaintSettings: project.autoPaint ? project.resolvedPaintSettings : nil,
                               seed: settings.seed ?? UInt64.random(in: 0..<UInt64(UInt32.max)),
                               removeBackground: project.removeBackground, startedAt: Date())
     }
 
     /// Turn a finished run into a saved generation, selected for viewing.
     /// Returns an error message (and cleans up) if the output is unusable.
-    func commitShapeRun(_ staged: StagedShapeRun) -> String? {
+    func commitShapeRun(_ staged: StagedShapeRun, originalTriangleCount: Int? = nil) -> String? {
         guard let i = projects.firstIndex(where: { $0.id == staged.project }) else {
             discardShapeRun(staged)
             return "The project no longer exists."
@@ -539,7 +692,12 @@ final class ProjectStore {
             return "The model didn't produce a valid mesh."
         }
         let s = staged.settings
-        let gen = Generation(id: staged.genID, createdAt: staged.startedAt,
+        let actual = MeshDecimator.triangleCount(at: staged.mesh)
+        if let cap = s.triangleLimit, actual.map({ $0 > cap }) ?? true {
+            discardShapeRun(staged)
+            return "The generated mesh exceeds the requested triangle limit or is invalid."
+        }
+        var gen = Generation(id: staged.genID, createdAt: staged.startedAt,
                              modelRaw: s.model.rawValue, quantRaw: s.quant.rawValue,
                              steps: s.steps, removeBackground: staged.removeBackground,
                              meshFileName: staged.mesh.lastPathComponent,
@@ -549,6 +707,11 @@ final class ProjectStore {
                              seedRaw: staged.seed,
                              sourceFileName: staged.source?.lastPathComponent,
                              maskFileName: staged.mask?.lastPathComponent)
+        if MeshDecimator.triangleCount(at: staged.denseMesh) != nil { gen.denseMeshFileName = staged.denseMesh.lastPathComponent }
+        gen.triangleLimitRaw = s.triangleLimit
+        gen.triangleCountRaw = actual
+        gen.originalTriangleCountRaw = originalTriangleCount ?? actual
+        gen.multiViewImagesRaw = staged.extraViews.mapValues { $0.lastPathComponent }
         projects[i].generations.append(gen)
         projects[i].selectedGenerationID = gen.id
         projects[i].outputMeshName = nil
@@ -558,9 +721,10 @@ final class ProjectStore {
 
     /// Drop a staged run's files (cancelled / failed) so they don't accumulate.
     func discardShapeRun(_ staged: StagedShapeRun) {
-        for url in [staged.mesh, staged.input, staged.source, staged.mask].compactMap({ $0 }) {
+        for url in [staged.mesh, staged.denseMesh, staged.input, staged.source, staged.mask].compactMap({ $0 }) {
             try? FileManager.default.removeItem(at: url)
         }
+        for url in staged.extraViews.values { try? FileManager.default.removeItem(at: url) }
         clearStreamFiles(for: staged.project)
     }
 
@@ -572,6 +736,11 @@ final class ProjectStore {
         /// The immutable shape generation being textured.
         let source: Generation
         let shapeMesh: URL
+        let denseMesh: URL?
+        let preservedUV: URL?
+        let triangleLimit: Int?
+        let referenceViews: [String: URL]
+        let ownedReferenceViews: [URL]
         /// Where the §4.5 prep stage writes the QEM-decimated mesh when the shape
         /// exceeds the face budget. Exists only if decimation ran and succeeded: the
         /// engine paints `prepMesh` when present, else the original `shapeMesh`
@@ -599,11 +768,13 @@ final class ProjectStore {
 
     /// Resolve the shape to texture (the selected version, or the shape a selected
     /// paint version came from) and stage the output files.
-    func stagePaintRun(for id: Project.ID) throws -> StagedPaintRun {
+    func stagePaintRun(for id: Project.ID, sourceShapeID: UUID? = nil, settingsOverride: PaintSettings? = nil) throws -> StagedPaintRun {
         guard let project = projects.first(where: { $0.id == id }) else {
             throw StagingError.projectMissing
         }
-        guard let current = project.currentGeneration else { throw StagingError.noShapeMesh }
+        let selected = sourceShapeID == nil ? project.currentGeneration :
+            project.generations.first(where: { $0.id == sourceShapeID && $0.kind == .shape })
+        guard let current = selected else { throw StagingError.noShapeMesh }
         let shape: Generation
         if current.kind == .shape {
             shape = current
@@ -618,10 +789,19 @@ final class ProjectStore {
         guard FileManager.default.fileExists(atPath: meshURL.path) else {
             throw StagingError.noShapeMesh
         }
-        guard let image = inputURL(for: shape, in: id) ?? imageURL(for: project) else {
+        guard let image = shape.isImported ? imageURL(for: project) : (inputURL(for: shape, in: id) ?? imageURL(for: project)) else {
             throw StagingError.noInputImage
         }
 
+        let importedLimit = shape.isImported ? project.triangleLimit : nil
+        let preservedUV = shape.isImported && project.preserveImportedUV
+            ? shape.importedUVFileName.map { dir.appendingPathComponent($0) } : nil
+        if let uv = preservedUV {
+            guard FileManager.default.fileExists(atPath: uv.path) else { throw StagingError.snapshotFailed("the original UVs") }
+            if let limit = importedLimit, (shape.triangleCountRaw ?? 0) > limit {
+                throw MeshImport.Failure.unsupported("turn off Preserve UVs to simplify this imported mesh")
+            }
+        }
         let paintID = UUID()
         let outMesh = dir.appendingPathComponent("painted_\(paintID.uuidString).tmesh")
         let outTex = dir.appendingPathComponent("painted_\(paintID.uuidString)_texture.png")
@@ -636,13 +816,75 @@ final class ProjectStore {
         // Prefer the shape's immutable input snapshot; if it's missing, snapshot the
         // live image so a mid-paint input change can't corrupt this run.
         var paintInput = image
-        if inputURL(for: shape, in: id) == nil {
+        if shape.isImported || inputURL(for: shape, in: id) == nil {
             let copy = dir.appendingPathComponent("painted_\(paintID.uuidString)_input.png")
-            if (try? FileManager.default.copyItem(at: image, to: copy)) != nil { paintInput = copy }
+            do { try FileManager.default.copyItem(at: image, to: copy); paintInput = copy }
+            catch { throw StagingError.snapshotFailed("the paint input") }
         }
-        let settings = project.resolvedPaintSettings
+        let settings = settingsOverride ?? project.resolvedPaintSettings
+        let dense = settings.denseBake ? shape.denseMeshFileName.map { dir.appendingPathComponent($0) } : nil
+        var denseMesh = dense.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        if shape.isImported, settings.denseBake, let limit = importedLimit,
+           (shape.triangleCountRaw ?? 0) > limit { denseMesh = meshURL }
+        var references: [String: URL] = [:]
+        var ownedReferences: [URL] = []
+        if shape.isImported {
+            // Imported bases do not own input images. Each paint run snapshots the
+            // current references so retouching or repainting never changes history.
+            do {
+                for view in Self.allExtraViews {
+                    if let url = multiviewURL(view, for: project) {
+                        let dest = dir.appendingPathComponent("painted_\(paintID.uuidString)_\(view).png")
+                        try FileManager.default.copyItem(at: url, to: dest)
+                        ownedReferences.append(dest)
+                        references[view] = dest
+                    }
+                }
+                references["front"] = paintInput
+                // With a single front image, diffusion alone is also supported.
+            } catch {
+                for url in ownedReferences { try? FileManager.default.removeItem(at: url) }
+                try? FileManager.default.removeItem(at: paintInput)
+                throw StagingError.snapshotFailed("the imported-mesh references")
+            }
+        } else if settings.projectReferences || settings.diffusionReferences, shape.shapeModel == .multiview {
+            for view in Self.requiredSideViews {
+                if let name = shape.multiViewImagesRaw?[view] {
+                    let url = dir.appendingPathComponent(name)
+                    if FileManager.default.fileExists(atPath: url.path) { references[view] = url }
+                }
+            }
+            if references.count == Self.requiredSideViews.count {
+                references["front"] = paintInput
+                do {
+                    for view in Self.optionalPaintViews {
+                        if sourceShapeID != nil {
+                            // Automatic Paint must use the exact images staged at generation time.
+                            if let name = shape.multiViewImagesRaw?[view] {
+                                let url = dir.appendingPathComponent(name)
+                                guard FileManager.default.fileExists(atPath: url.path) else {
+                                    throw StagingError.snapshotFailed("the \(view) image")
+                                }
+                                references[view] = url
+                            }
+                        } else if let url = multiviewURL(view, for: project) {
+                            // A manual repaint can add/replace optional views without regenerating Shape.
+                            let dest = dir.appendingPathComponent("painted_\(paintID.uuidString)_\(view).png")
+                            try FileManager.default.copyItem(at: url, to: dest)
+                            ownedReferences.append(dest)
+                            references[view] = dest
+                        }
+                    }
+                } catch {
+                    for url in ownedReferences { try? FileManager.default.removeItem(at: url) }
+                    if paintInput != image { try? FileManager.default.removeItem(at: paintInput) }
+                    throw StagingError.snapshotFailed("the optional paint views")
+                }
+            } else { references = [:] }
+        }
         return StagedPaintRun(project: id, paintID: paintID, source: shape,
-                              shapeMesh: meshURL, prepMesh: prepMesh, image: paintInput,
+                              shapeMesh: meshURL, denseMesh: denseMesh, preservedUV: preservedUV,
+                              triangleLimit: shape.isImported ? importedLimit : shape.triangleLimitRaw, referenceViews: references, ownedReferenceViews: ownedReferences, prepMesh: prepMesh, image: paintInput,
                               outMesh: outMesh, outTexture: outTex, outMR: outMR,
                               settings: settings,
                               seed: settings.seed ?? UInt64.random(in: 0..<UInt64(UInt32.max)),
@@ -673,18 +915,28 @@ final class ProjectStore {
         }
         let src = staged.source
         let s = staged.settings
-        let gen = Generation(
+        let actual = MeshDecimator.triangleCount(at: staged.outMesh, textured: true)
+        if src.isImported, let expected = src.triangleCountRaw,
+           staged.triangleLimit.map({ $0 >= expected }) ?? true, actual != expected {
+            discardPaintRun(staged)
+            return "Painting changed the imported triangle count. The original mesh has been preserved."
+        }
+        if let cap = staged.triangleLimit, actual.map({ $0 > cap }) ?? true {
+            discardPaintRun(staged)
+            return "The painted mesh exceeds the source triangle limit or is invalid."
+        }
+        var gen = Generation(
             id: staged.paintID, createdAt: staged.startedAt,
             modelRaw: src.modelRaw, quantRaw: src.quantRaw, steps: src.steps,
             removeBackground: src.removeBackground,
             meshFileName: staged.outMesh.lastPathComponent,
-            inputFileName: src.inputFileName,
+            inputFileName: src.isImported ? staged.image.lastPathComponent : src.inputFileName,
             durationSeconds: Date().timeIntervalSince(staged.startedAt),
             guidanceRaw: src.guidanceRaw, octreeRaw: src.octreeRaw,
             seedRaw: src.seedRaw,
             // Carry the shape's source/mask snapshots so restoring a paint version
             // rebuilds the same editable image set as restoring its source shape.
-            sourceFileName: src.sourceFileName,
+            sourceFileName: src.isImported ? staged.image.lastPathComponent : src.sourceFileName,
             maskFileName: src.maskFileName,
             paintedTextureFileName: staged.outTexture.lastPathComponent,
             paintedMRFileName: staged.isPBR ? staged.outMR.lastPathComponent : nil,
@@ -693,6 +945,22 @@ final class ProjectStore {
             paintResRaw: s.res, paintStepsRaw: s.steps,
             paintTexRaw: s.tex, paintFacesRaw: s.faces, paintSuperresRaw: s.superres,
             paintSeedRaw: staged.seed)
+        gen.importedOriginalFileName = src.importedOriginalFileName
+        gen.importedUVFileName = src.importedUVFileName
+        gen.paintPreservedUVRaw = staged.preservedUV != nil
+        gen.paintProjectedReferencesRaw = s.projectReferences && !staged.referenceViews.isEmpty
+        gen.paintDenseBakeUsedRaw = staged.denseMesh != nil
+        gen.paintDiffusionReferenceCountRaw = s.diffusionReferences ? max(1, staged.referenceViews.count) : 1
+        gen.triangleLimitRaw = staged.triangleLimit
+        gen.triangleCountRaw = actual
+        gen.originalTriangleCountRaw = src.originalTriangleCountRaw
+        if staged.referenceViews.isEmpty {
+            gen.multiViewImagesRaw = src.multiViewImagesRaw
+        } else {
+            // Keep the exact optional references actually used by this paint version.
+            gen.multiViewImagesRaw = staged.referenceViews.filter { $0.key != "front" }
+                .mapValues { $0.lastPathComponent }
+        }
         projects[i].generations.append(gen)
         projects[i].selectedGenerationID = gen.id
         try? FileManager.default.removeItem(at: staged.prepMesh)   // per-run scratch
@@ -705,6 +973,7 @@ final class ProjectStore {
         try? FileManager.default.removeItem(at: staged.outTexture)
         try? FileManager.default.removeItem(at: staged.outMR)
         try? FileManager.default.removeItem(at: staged.prepMesh)
+        for url in staged.ownedReferenceViews { try? FileManager.default.removeItem(at: url) }
         // Remove the per-run input snapshot only if we created one (it lives in
         // the project folder with the painted_ prefix).
         if staged.image.lastPathComponent.hasPrefix("painted_") {
@@ -779,7 +1048,8 @@ final class ProjectStore {
             guard let items = try? fm.contentsOfDirectory(atPath: dir.path) else { continue }
             var referenced = Set<String>()
             for gen in project.generations {
-                for name in [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName,
+                referenced.formUnion((gen.multiViewImagesRaw ?? [:]).values)
+                for name in [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName, gen.denseMeshFileName, gen.importedOriginalFileName, gen.importedUVFileName,
                              gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName]
                     .compactMap({ $0 }).filter({ !$0.isEmpty }) {
                     referenced.insert(name)

@@ -7,6 +7,14 @@ import simd
 /// watertightness, determinism, and robustness on degenerate input.
 final class MeshDecimatorTests: XCTestCase {
 
+    func testStrictTriangleLimit() throws {
+        let (positions, faces) = Self.icosphere(subdivisions: 3)
+        let result = try MeshDecimator.limit(positions: positions, faces: faces, maximum: 500)
+        XCTAssertLessThanOrEqual(result.faces.count, 500)
+        XCTAssertGreaterThan(result.faces.count, 0)
+        XCTAssertThrowsError(try MeshDecimator.limit(positions: positions, faces: faces, maximum: 1))
+    }
+
     // MARK: - budget + geometric error (sample-based Hausdorff-ish)
 
     func testDecimatesDenseSphereBelowBudget() {

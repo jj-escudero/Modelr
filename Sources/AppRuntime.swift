@@ -37,6 +37,8 @@ final class AppRuntime {
     @ObservationIgnored private let bridge = EventBridge()
 
     @ObservationIgnored private var stagedShapes: [Project.ID: (token: UInt64, run: ProjectStore.StagedShapeRun)] = [:]
+    @ObservationIgnored private var originalTriangleCounts: [Project.ID: (token: UInt64, count: Int)] = [:]
+    @ObservationIgnored private var automaticPaint: [Project.ID: (source: UUID, settings: PaintSettings)] = [:]
     @ObservationIgnored private var stagedPaints: [Project.ID: (token: UInt64, run: ProjectStore.StagedPaintRun)] = [:]
     @ObservationIgnored private var engineRuns: [JobKey: any CancellableRun] = [:]
 
@@ -118,12 +120,16 @@ final class AppRuntime {
     // MARK: - UI conveniences
 
     func requestGenerate(_ id: Project.ID) {
-        guard let project = store.project(id) else { return }
+        guard let project = store.project(id), !project.isImportedMesh, !state.paintState(id).isRunning else { return }
+        if project.autoPaint && !state.installState(project.resolvedPaintSettings.model.modelID).isInstalled {
+            showModelManager()
+            return
+        }
         dispatch(.shapeGenerateRequested(project: id, model: project.resolvedSettings.model.modelID))
     }
 
     func requestPaint(_ id: Project.ID) {
-        guard let project = store.project(id) else { return }
+        guard let project = store.project(id), !state.shapeState(id).isRunning else { return }
         dispatch(.paintRequested(project: id, model: project.resolvedPaintSettings.model.modelID))
     }
 
@@ -214,12 +220,19 @@ final class AppRuntime {
                 break
             }
             stagedShapes[project] = nil
-            let error = store.commitShapeRun(staged)
+            let original = originalTriangleCounts.removeValue(forKey: project)
+            let error = store.commitShapeRun(staged, originalTriangleCount: original?.token == token ? original?.count : nil)
             shapePreviews[project] = nil
             store.clearStreamFiles(for: project)
-            dispatch(.shapeCommitFinished(project: project, token: token, error: error))
+            let auto = error == nil ? staged.autoPaintSettings : nil
+            if let settings = auto, state.installState(settings.model.modelID).isInstalled {
+                automaticPaint[project] = (staged.genID, settings)
+            }
+            dispatch(.shapeCommitFinished(project: project, token: token, error: error,
+                                          autoPaintModel: auto?.model.modelID))
 
         case .discardShapeStaging(let project, let token):
+            if originalTriangleCounts[project]?.token == token { originalTriangleCounts[project] = nil }
             if let (stagedToken, staged) = stagedShapes[project], stagedToken == token {
                 stagedShapes[project] = nil
                 store.discardShapeRun(staged)
@@ -230,7 +243,9 @@ final class AppRuntime {
         // paint job
         case .stagePaint(let project, let token):
             do {
-                let staged = try store.stagePaintRun(for: project)
+                let automatic = automaticPaint.removeValue(forKey: project)
+                let staged = try store.stagePaintRun(for: project, sourceShapeID: automatic?.source,
+                                                     settingsOverride: automatic?.settings)
                 stagedPaints[project] = (token, staged)
                 paintViewPreviews[project] = nil
                 // The resolved paint seed (the initial-noise seed the pipeline runs
@@ -257,18 +272,25 @@ final class AppRuntime {
             }
             let src = staged.shapeMesh
             let dst = staged.prepMesh
-            let budget = staged.settings.faces
+            // Imported projects preserve original faces unless explicitly limited.
+            if staged.source.isImported && staged.triangleLimit == nil {
+                dispatch(.paintUnwrapFinished(project: project, token: token, error: nil))
+                break
+            }
+            let budget = staged.source.isImported ? (staged.triangleLimit ?? Int.max) : staged.settings.faces
+            let strict = staged.source.isImported
             Task.detached(priority: .userInitiated) { [bridge] in
                 let outcome = MeshDecimator.decimateMeshFile(at: src, faceBudget: budget, to: dst)
                 let error: String?
                 switch outcome {
-                case .decimated, .unchanged:
-                    error = nil
+                case .decimated(let stats), .unchanged(let stats):
+                    error = strict && stats.outputFaces > budget
+                        ? "Couldn't safely reach the requested triangle limit. Try a higher limit." : nil
                 case .fallback:
                     // Undecimated fallback (§4.5): scrub any partial prep file so
                     // the engine picks up the original mesh.
                     try? FileManager.default.removeItem(at: dst)
-                    error = nil
+                    error = strict ? "Couldn't safely simplify the imported mesh." : nil
                 case .unreadable(let message):
                     error = message                      // genuinely bad mesh → Failed
                 }
@@ -334,8 +356,10 @@ final class AppRuntime {
         }
         let bridge = bridge
         var run: ShapeEngine.Run!
+        var originalTriangleCount: Int?
         run = shapeEngine.generate(
             imageURL: staged.input,
+            extraViews: staged.extraViews,
             output: staged.mesh,
             weightsURL: weights,
             quantize: staged.settings.quant.flag,
@@ -343,6 +367,9 @@ final class AppRuntime {
             guidance: Float(staged.settings.guidance),
             resolution: staged.settings.octree,
             seed: staged.seed,
+            triangleLimit: staged.settings.triangleLimit,
+            denseOutput: staged.denseMesh,
+            onTriangleCounts: { original, _ in originalTriangleCount = original },
             onProgress: { stage, _, fraction in
                 if let mapped = Self.mapShapeStage(stage) {
                     bridge.send(.shapeEngineStage(project: project, token: token,
@@ -363,7 +390,12 @@ final class AppRuntime {
                 case .failure(let message):
                     result = run.cancelled ? .cancelled : .failure(message)
                 }
-                bridge.send(.shapeEngineFinished(project: project, token: token, result: result))
+                let count = originalTriangleCount
+                Task { @MainActor in
+                    guard let runtime = bridge.runtime, runtime.state.shape[project]?.token == token else { return }
+                    if let count { runtime.originalTriangleCounts[project] = (token, count) }
+                    runtime.dispatch(.shapeEngineFinished(project: project, token: token, result: result))
+                }
             })
         engineRuns[key] = run
     }
@@ -409,6 +441,9 @@ final class AppRuntime {
         if staged.settings.model == .large {
             run = paintEngine.paintPBR(
                 meshURL: staged.engineMesh, imageURL: staged.image,
+                denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
+                referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
+                diffusionViews: staged.settings.diffusionReferences ? staged.referenceViews : [:],
                 output: staged.outMesh, texture: staged.outTexture, mrTexture: staged.outMR,
                 weightsRoot: weightsRoot,
                 res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,
@@ -418,6 +453,8 @@ final class AppRuntime {
             run = paintEngine.paint(
                 meshURL: staged.engineMesh,      // decimated prep mesh when present (§4.5)
                 imageURL: staged.image,
+                denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
+                referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
                 output: staged.outMesh, texture: staged.outTexture,
                 weightsRoot: weightsRoot,
                 res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,

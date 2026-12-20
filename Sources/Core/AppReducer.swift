@@ -145,6 +145,7 @@ enum AppReducer {
         // MARK: - shape job (§4.4)
 
         case .shapeGenerateRequested(let project, let model):
+            guard !state.paintState(project).isRunning else { break }
             switch state.shapeState(project) {
             case .idle, .failed: break
             default: return effects                      // already running — UI shows Stop
@@ -217,7 +218,7 @@ enum AppReducer {
                 break
             }
 
-        case .shapeCommitFinished(let project, let token, let error):
+        case .shapeCommitFinished(let project, let token, let error, let autoPaintModel):
             guard var job = state.shape[project], job.token == token,
                   job.state == .committing else { break }
             if let error {
@@ -228,6 +229,9 @@ enum AppReducer {
                 job.state = .idle                        // Generation appended (Done badge)
                 job.fraction = nil
                 state.shape[project] = job
+                if let model = autoPaintModel {
+                    effects += reduce(&state, .paintRequested(project: project, model: model))
+                }
             }
 
         case .shapeCancelRequested(let project):
@@ -261,6 +265,7 @@ enum AppReducer {
         // MARK: - paint job (§4.5)
 
         case .paintRequested(let project, let model):
+            guard !state.shapeState(project).isRunning else { break }
             switch state.paintState(project) {
             case .idle, .failed: break
             default: return effects

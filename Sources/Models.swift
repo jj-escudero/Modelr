@@ -3,7 +3,7 @@ import Foundation
 /// The shape checkpoint to generate with (DESIGN.md §2): Small = 2mini (0.6B,
 /// 30-step CFG), Large = 2.0-turbo (1.1B distilled, 8-step consistency).
 enum ShapeModel: String, CaseIterable, Identifiable {
-    case small, large
+    case small, large, multiview
 
     var id: String { rawValue }
 
@@ -11,6 +11,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return "Small"
         case .large: return "Large"
+        case .multiview: return "Multiview"
         }
     }
 
@@ -18,6 +19,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return "2mini · 0.6B · fastest"
         case .large: return "2.0 turbo · 1.1B · best detail"
+        case .multiview: return "Hunyuan3D-2mv · 4 views"
         }
     }
 
@@ -25,6 +27,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return .shapeSmall
         case .large: return .shapeLarge
+        case .multiview: return .shapeMultiview
         }
     }
 
@@ -33,6 +36,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return 30
         case .large: return 8
+        case .multiview: return 30
         }
     }
 
@@ -42,6 +46,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
         switch legacyRaw {
         case "small", "mini", "miniTurbo": self = .small
         case "large", "standard", "standardTurbo": self = .large
+        case "multiview": self = .multiview
         default: self = .small
         }
     }
@@ -137,7 +142,7 @@ enum QualityPreset: String, CaseIterable, Identifiable {
     func steps(for model: ShapeModel) -> Int {
         let index = Self.ordered.firstIndex(of: self) ?? 2
         switch model {
-        case .small: return [12, 20, 30, 40, 50][index]
+        case .small, .multiview: return [12, 20, 30, 40, 50][index]
         case .large: return [4, 6, 8, 10, 12][index]
         }
     }
@@ -170,6 +175,7 @@ struct RunSettings {
     let guidance: Double
     let octree: Int
     let seed: UInt64?
+    let triangleLimit: Int?
 }
 
 /// Normal-mode paint quality ladder (one slider): bundles render res, diffusion
@@ -241,6 +247,9 @@ struct PaintSettings {
     /// nil = a fresh random seed per run (the resolved value is recorded on the
     /// paint Generation). Passed through to the pipeline's seeded initial noise.
     let seed: UInt64?
+    var projectReferences: Bool = true
+    var denseBake: Bool = true
+    var diffusionReferences: Bool = false
 }
 
 /// Whether a saved version is an untextured shape or a textured paint result.
@@ -252,6 +261,7 @@ struct Project: Identifiable, Codable, Hashable {
     let id: UUID
     var name: String
     var createdAt: Date
+    var multiViewImagesRaw: [String: String]?
     var sourceImageName: String?   // the original imported image
     var inputImageName: String?    // processed image fed to the model (e.g. bg-removed)
     var outputMeshName: String?    // legacy single output (migrated into generations)
@@ -266,6 +276,8 @@ struct Project: Identifiable, Codable, Hashable {
     var guidanceRaw: Double?
     var octreeRaw: Int?
     var seedRaw: UInt64?
+    var triangleLimitRaw: Int?
+    var autoPaintRaw: Bool?
     var paintModelRaw: String?
     var paintAdvancedRaw: Bool?
     var paintQualityRaw: String?
@@ -275,11 +287,23 @@ struct Project: Identifiable, Codable, Hashable {
     var paintSuperresRaw: Bool?
     var paintFacesRaw: Int?
     var paintSeedRaw: UInt64?
+    var paintDiffusionReferencesRaw: Bool?
+    var paintProjectReferencesRaw: Bool?
+    var paintDenseBakeRaw: Bool?
+    var importedMeshNameRaw: String?
+    var preserveImportedUVRaw: Bool?
 
     init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
+    }
+
+    var isImportedMesh: Bool { importedMeshNameRaw != nil }
+    var importedHasUV: Bool { generations.contains { $0.kind == .shape && $0.importedUVFileName != nil } }
+    var preserveImportedUV: Bool {
+        get { preserveImportedUVRaw ?? importedHasUV }
+        set { preserveImportedUVRaw = newValue }
     }
 
     var removeBackground: Bool {
@@ -341,15 +365,25 @@ struct Project: Identifiable, Codable, Hashable {
         set { seedRaw = newValue }
     }
 
+    /// nil means keep the original generated geometry.
+    var triangleLimit: Int? {
+        get { triangleLimitRaw.flatMap { $0 >= 100 ? $0 : nil } }
+        set { triangleLimitRaw = newValue.map { min(max($0, 100), 2_000_000) } }
+    }
+    var autoPaint: Bool {
+        get { autoPaintRaw ?? false }
+        set { autoPaintRaw = newValue }
+    }
+
     /// Effective run parameters from the current mode (normal preset or advanced fields).
     var resolvedSettings: RunSettings {
         if advancedMode {
             return RunSettings(model: shapeModel, quant: quantization, steps: steps,
-                               guidance: guidance, octree: octree, seed: seed)
+                               guidance: guidance, octree: octree, seed: seed, triangleLimit: triangleLimit)
         }
         let p = quality
         return RunSettings(model: shapeModel, quant: .int8, steps: p.steps(for: shapeModel),
-                           guidance: 5.0, octree: p.octree, seed: nil)
+                           guidance: 5.0, octree: p.octree, seed: nil, triangleLimit: triangleLimit)
     }
 
     // MARK: paint config
@@ -388,15 +422,27 @@ struct Project: Identifiable, Codable, Hashable {
         set { paintSeedRaw = newValue }
     }
 
+    var paintProjectReferences: Bool {
+        get { paintProjectReferencesRaw ?? true }
+        set { paintProjectReferencesRaw = newValue }
+    }
+    var paintDenseBake: Bool {
+        get { paintDenseBakeRaw ?? true }
+        set { paintDenseBakeRaw = newValue }
+    }
+
     var resolvedPaintSettings: PaintSettings {
         if paintAdvanced {
             return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
                                  tex: paintTex, superres: paintSuperres, faces: paintFaces,
-                                 seed: paintSeed)
+                                 seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
         }
         let q = paintQuality
         return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
-                             superres: q.superres, faces: q.faces, seed: nil)
+                             superres: q.superres, faces: q.faces, seed: nil,
+                             projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
     }
 }
 
@@ -416,6 +462,17 @@ struct Generation: Identifiable, Codable, Hashable {
     var seedRaw: UInt64? = nil          // the seed this run actually used
     var sourceFileName: String? = nil   // original image snapshot (for re-editing)
     var maskFileName: String? = nil     // mask snapshot (nil if no background removal)
+    var triangleLimitRaw: Int? = nil
+    var triangleCountRaw: Int? = nil
+    var originalTriangleCountRaw: Int? = nil
+    var denseMeshFileName: String? = nil
+    var importedOriginalFileName: String? = nil
+    var importedUVFileName: String? = nil
+    var paintPreservedUVRaw: Bool? = nil
+    var paintDiffusionReferenceCountRaw: Int? = nil
+    var paintProjectedReferencesRaw: Bool? = nil
+    var paintDenseBakeUsedRaw: Bool? = nil
+    var multiViewImagesRaw: [String: String]? = nil
     var paintedMeshFileName: String? = nil    // (legacy) textured .tmesh
     var paintedTextureFileName: String? = nil // for a paint version: the baked albedo/base-color
     var paintedMRFileName: String? = nil      // for a PBR version: the metallic-roughness map
@@ -429,6 +486,7 @@ struct Generation: Identifiable, Codable, Hashable {
     var paintSuperresRaw: Bool? = nil
     var paintSeedRaw: UInt64? = nil     // the seed this paint run actually used
 
+    var isImported: Bool { importedOriginalFileName != nil }
     var kind: GenerationKind { GenerationKind(rawValue: kindRaw ?? "shape") ?? .shape }
     var isPainted: Bool { kind == .paint }
     /// A PBR paint version — it carries a metallic-roughness map alongside the

@@ -9,6 +9,7 @@ public final class ShapeGenerator {
     public let vae: VAE
     public let dino: DINOv2
     public let numLatents: Int
+    public let supportsMultiview: Bool
 
     /// Load a bundled 2mini checkpoint (single `.safetensors`) and build DiT + VAE + DINOv2.
     /// Weights stay in their on-disk dtype (fp16) — upcasting to fp32 would double resident memory
@@ -45,9 +46,10 @@ public final class ShapeGenerator {
         self.vae = VAE(weights: vw, scaleFactor: cfg?.scaleFactor ?? 1.0188137)
         self.dino = DINOv2(weights: nw, bits: bits, groupSize: group)
         self.numLatents = cfg?.numLatents ?? numLatents
+        self.supportsMultiview = cfg?.multiview ?? false
     }
 
-    struct ModelConfig { let depth: Int; let depthSingle: Int; let guidanceEmbed: Bool; let numLatents: Int; let scaleFactor: Float }
+    struct ModelConfig { let depth: Int; let depthSingle: Int; let guidanceEmbed: Bool; let numLatents: Int; let scaleFactor: Float; let multiview: Bool }
 
     /// Parse the per-model shape params from the checkpoint's sibling `config.yaml`
     /// (so mini / 2.0 / turbo variants all load correctly). Minimal key-scan — no YAML lib.
@@ -58,7 +60,9 @@ public final class ShapeGenerator {
             for raw in text.split(separator: "\n") {
                 let line = raw.trimmingCharacters(in: .whitespaces)
                 if line.hasPrefix("\(key):") {
-                    return line.dropFirst(key.count + 1).trimmingCharacters(in: .whitespaces)
+                    let rawValue = line.dropFirst(key.count + 1)
+                    return rawValue.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
+                        .trimmingCharacters(in: .whitespaces)
                 }
             }
             return nil
@@ -70,7 +74,8 @@ public final class ShapeGenerator {
         let sf = value("scale_factor").flatMap { Float($0) } ?? 1.0188137142395404
         return ModelConfig(depth: d, depthSingle: ds,
                            guidanceEmbed: value("guidance_embed")?.lowercased() == "true",
-                           numLatents: nl, scaleFactor: sf)
+                           numLatents: nl, scaleFactor: sf,
+                           multiview: value("type") == "DinoImageEncoderMV")
     }
 
     /// Quantize the 2-D linear weights of a sub-model in place, skipping any path in `skip` and any
@@ -106,6 +111,61 @@ public final class ShapeGenerator {
         eval(cond)
         if isCancelled() { return nil }
 
+        return generate(condition: cond, steps: steps, guidance: guidance, seed: seed,
+                        resolution: resolution, octree: octree, isCancelled: isCancelled,
+                        onPreview: onPreview, onProgress: onProgress)
+    }
+
+    /// Canonical Hunyuan3D-2mv view indices. Left and right refer to the object, not the viewer.
+    public enum View: Int, CaseIterable, Sendable {
+        case front = 0, left = 1, back = 2, right = 3
+    }
+
+    static func viewEmbedding(_ view: View, hidden: Int) -> [Float] {
+        precondition(hidden > 0 && hidden % 2 == 0)
+        let half = hidden / 2
+        let angles = (0..<half).map { i in
+            Float(view.rawValue) / pow(Float(10000), Float(i) / Float(half))
+        }
+        return angles.map { sin($0) } + angles.map { cos($0) }
+    }
+
+    /// Native Hunyuan3D-2mv conditioning. Requires the actual multiview checkpoint and config.yaml.
+    /// A missing view is omitted; the front view is required. This is not a monoview approximation.
+    public func generate(views: [View: CGImage], steps: Int = 50, guidance: Float = 5.0,
+                         seed: UInt64 = 0, resolution: Int = 256, octree: Bool = true,
+                         isCancelled: () -> Bool = { false },
+                         onPreview: ((Mesh) -> Void)? = nil,
+                         onProgress: ((Progress) -> Void)? = nil) -> Mesh? {
+        guard supportsMultiview, views[.front] != nil else { return nil }
+        var embeddings: [MLXArray] = []
+        for view in View.allCases {
+            guard let image = views[view] else { continue }
+            guard !isCancelled(), let pix = Preprocess.dinoPixels(cgImage: image) else { return nil }
+            onProgress?(.init(stage: "Conditioning view \(view.rawValue + 1)", fraction: 0.05))
+            let embedding = dino(pix)
+            let hidden = embedding.dim(-1)
+            guard hidden % 2 == 0 else { return nil }
+            // Tencent's fixed sinusoidal camera/view embedding: sin half, then cos half.
+            let position = MLXArray(Self.viewEmbedding(view, hidden: hidden))
+                .reshaped([1, 1, hidden]).asType(embedding.dtype)
+            let encoded = embedding + position
+            eval(encoded)
+            embeddings.append(encoded)
+        }
+        guard !embeddings.isEmpty, !isCancelled() else { return nil }
+        let embed = concatenated(embeddings, axis: 1)
+        let cond = dit.guidanceEmbed ? embed : concatenated(
+            [embed, dino.unconditional(1, tokens: embed.dim(1), hidden: embed.dim(2)).asType(embed.dtype)], axis: 0)
+        eval(cond)
+        return generate(condition: cond, steps: steps, guidance: guidance, seed: seed,
+                        resolution: resolution, octree: octree, isCancelled: isCancelled,
+                        onPreview: onPreview, onProgress: onProgress)
+    }
+
+    private func generate(condition cond: MLXArray, steps: Int, guidance: Float, seed: UInt64,
+                          resolution: Int, octree: Bool, isCancelled: () -> Bool,
+                          onPreview: ((Mesh) -> Void)?, onProgress: ((Progress) -> Void)?) -> Mesh? {
         let pipe = Pipeline(dit: dit, vae: vae)
         let noise = Sampler.noise(numLatents: numLatents, seed: seed)
         let sigmas = dit.guidanceEmbed ? Sampler.consistencySigmas(steps) : Sampler.flowMatchSigmas(steps)

@@ -17,6 +17,22 @@ times below are measured in-app on an M4 Max (with mesh decimation before paint)
 | paint · small | `hunyuan3d-paint-v2-0` | rgb color, 2048 atlas | ~94 s |
 | paint · large | `hunyuan3d-paintpbr-v2-1` | pbr (albedo + metallic-roughness), 4096 atlas | ~139 s |
 
+## multiview fork · output settings
+
+In the Shape settings popover:
+
+- **Limit triangles** is optional (off by default). Choose a preset or type a maximum between 100 and 2,000,000. Modelr simplifies the generated mesh before UV unwrapping; if the cap cannot be reached safely, the run fails rather than committing an over-budget mesh.
+- **Generate texture automatically** runs the selected Paint model immediately after a successful Shape commit. Configure Paint quality first; both model weights must be installed. For Multiview, the four reference images generate the geometry, and the frontal image conditions diffusion. Paint can also project the four original views plus optional top and bottom views onto the final atlas.
+- **Project original multiview images** (Paint settings): align four to six transparent reference silhouettes to the model's orthographic camera bounds and project visible, foreground RGB onto UVs. Hunyuan Paint supplies colors for uncovered texels; its PBR metallic/roughness map remains independent. The top and bottom reference slots are texture-only, optional, and can be added after shape generation. Use orthographic cutouts with the character’s front oriented toward the bottom edge in both views; the underside camera mirrors horizontal orientation relative to the top camera.
+- **Bake from high-detail mesh**: new capped shapes keep the original dense mesh in history. Painting uses the dense surface for control images, with shared cameras and a visibility-aware view-space transfer to the simplified UV mesh; the export remains at or below its cap. Existing capped generations without a saved dense mesh need regeneration for this mode, but can still use reference projection. The options are enabled by default and can be disabled independently.
+- The untextured and textured versions are saved separately. The viewport and version history show triangle counts; texture failure does not erase the committed shape.
+
+## texture an existing mesh
+
+Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh and supports one front reference plus up to five optional orthographic references. Paint uses the selected RGB/PBR model and the same projection workflow; changing the input images and painting again creates a new version without regenerating or modifying the source. When projection is enabled use transparent cutouts (disable it for ordinary opaque image conditioning).
+
+In Paint settings, **Preserve original UVs** uses a usable 0–1 UV atlas as supplied (no xatlas re-unwrap); use a non-overlapping atlas. Otherwise Modelr creates new UVs. Imported meshes are not decimated unless **Limit triangles** is enabled; simplification uses new UVs and can bake from the original mesh. UVs, geometry and reference snapshots are versioned separately. Import currently supports static triangulated single-object/single-primitive GLBs (node transforms are baked into positions) and OBJ triangles/quads. Existing materials are replaced rather than edited; UV seam vertices can be split on OBJ import, normals are rebuilt, and rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
+
 ## architecture!!
 
 modelr is a simple app, but a lot of time went into designing a nice architecture for it, since generation, downloading, and painting take a lot of time, everything is designed to be responsive, including cancellations, no hung processes 😁. modelr is built around a single pure reducer: `reduce(state, event) -> (state', [Effect])`,
@@ -55,3 +71,22 @@ unzip it, and move `Modelr.app` to Applications. remove from quarentine:
 ```sh
 xattr -dr com.apple.quarantine /Applications/Modelr.app
 ```
+
+**Automatic pre-delivery texture check.** With *Project and validate references* enabled,
+multiview and imported-mesh Paint runs align the available transparent cutouts and select
+the most face-on visible photograph per texel. After baking and filling the atlas,
+Paint renders the actual albedo from each reference camera (up to 768 px for the check).
+It projects a bounded color correction and keeps it only if mean visible RGB error
+improves without a material regression in any comparable view. This is a deterministic
+check, not another diffusion run. It happens before the new textured version is saved.
+Missing views are not evidence: an unseen sole can still require a better bottom
+reference (rotate the working top/bottom image 180° if necessary).
+
+**Experimental PBR diffusion guides.** In Paint settings, *Guide diffusion with all views*
+enables up to six snapshotted guides in the **denoising** stage, independently of
+*Project and validate references*. The reference UNet encodes the supplied views; the
+denoiser attends to their combined appearance features. The front remains the global
+DINO guide. There are no learned camera labels for these extra reference tokens: use
+projection as well when precise placement matters. This switch is off by default,
+doesn't change the geometry model and isn't needed to open older Paint versions.
+Paint history shows the number of AI guides for new generations.

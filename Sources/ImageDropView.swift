@@ -10,6 +10,7 @@ enum DroppedImage {
 struct ImageDropView: View {
     let imageURL: URL?
     var reloadKey: Int = 0
+    var compact: Bool = false
     let onDrop: (DroppedImage) -> Void
 
     @State private var targeted = false
@@ -25,21 +26,19 @@ struct ImageDropView: View {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
-                    .padding(24)
+                    .padding(compact ? 8 : 24)
             } else if imageURL == nil {
-                VStack(spacing: 16) {
+                VStack(spacing: compact ? 5 : 16) {
                     Image(systemName: "photo")
-                        .font(.system(size: 34, weight: .light))
+                        .font(.system(size: compact ? 20 : 34, weight: .light))
                         .foregroundStyle(.secondary)
-                    Text("Drag an image, or")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    if !compact { Text("Drag an image, or").font(.callout).foregroundStyle(.secondary) }
                     Button { showImporter = true } label: {
-                        Label("Choose Image…", systemImage: "photo.badge.plus")
+                        Label(compact ? "Choose…" : "Choose Image…", systemImage: "photo.badge.plus")
                             .font(.callout.weight(.medium))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
+                            .padding(.horizontal, compact ? 9 : 16)
+                            .padding(.vertical, compact ? 5 : 10)
                             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
@@ -70,7 +69,7 @@ struct ImageDropView: View {
                     style: StrokeStyle(lineWidth: targeted ? 2 : 1.5,
                                        dash: (imageURL == nil && !targeted) ? [6] : [])
                 )
-                .padding(18)
+                .padding(compact ? 6 : 18)
                 .allowsHitTesting(false)
         }
         .animation(.easeInOut(duration: 0.15), value: targeted)

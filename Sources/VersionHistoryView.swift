@@ -51,7 +51,7 @@ struct VersionHistoryView: View {
                     if gen.kind == .paint {
                         Image(systemName: "paintbrush.fill").font(.caption2).foregroundStyle(.purple)
                     }
-                    Text(gen.shapeModel.label).font(.callout.weight(.medium))
+                    Text(gen.isImported ? "Imported mesh" : gen.shapeModel.label).font(.callout.weight(.medium))
                     if gen.isPBR {
                         Text("PBR")
                             .font(.system(size: 9, weight: .bold))
@@ -65,6 +65,10 @@ struct VersionHistoryView: View {
                     if gen.removeBackground { Text("· cut out") }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
+                if let count = gen.triangleCountRaw {
+                    Text(gen.originalTriangleCountRaw.map { $0 == count ? "\(count.formatted()) tris" : "\($0.formatted()) → \(count.formatted()) tris" } ?? "\(count.formatted()) tris")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 Text(subtitle(gen)).font(.caption2).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 4)
@@ -110,7 +114,8 @@ struct VersionHistoryView: View {
     /// Metadata line; the default Full quant is omitted (it's the boring case).
     private func metaLine(_ gen: Generation) -> String {
         if gen.kind == .paint {
-            return "Textured · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px"
+            let guides = gen.paintDiffusionReferenceCountRaw ?? 1
+            return "Textured · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px · \(guides) AI guide\(guides == 1 ? "" : "s")"
         }
         return gen.quantization == .full
             ? "\(gen.steps) steps"

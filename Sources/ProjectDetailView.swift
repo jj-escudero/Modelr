@@ -79,6 +79,60 @@ struct ProjectDetailView: View {
     }
 
     private var imagePane: some View {
+        Group {
+            if project.isImportedMesh || project.shapeModel == .multiview {
+                multiviewPane
+            } else {
+                singleImagePane
+            }
+        }
+    }
+
+    private var multiviewPane: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(project.isImportedMesh ? "Texture references" : "Multiview references").font(.headline)
+                Spacer()
+                Text(project.isImportedMesh ? "Front required · others optional" : "4 required · 2 optional for Paint").font(.caption).foregroundStyle(.secondary)
+            }.padding(.horizontal, 18).padding(.top, 14)
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { multiviewSlot("Front", key: "front"); multiviewSlot("Left", key: "left") }
+                GridRow { multiviewSlot("Back", key: "back"); multiviewSlot("Right", key: "right") }
+                GridRow { multiviewSlot("Top · optional", key: "top"); multiviewSlot("Bottom · optional", key: "bottom") }
+            }
+        }
+    }
+
+    private func multiviewSlot(_ title: String, key: String) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title).font(.caption.weight(.medium))
+                Spacer()
+                if (["top", "bottom"].contains(key) || (project.isImportedMesh && key != "front")), store.multiviewURL(key, for: project) != nil {
+                    Button { store.clearMultiviewImage(key, for: project.id) } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }.buttonStyle(.borderless).help("Remove optional view")
+                }
+            }.padding(.horizontal, 10)
+            .help(["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh ? "Texture reference (front required)" : "Required for geometry and texture"))
+            ImageDropView(imageURL: key == "front" ? store.imageURL(for: project) : store.multiviewURL(key, for: project),
+                          reloadKey: store.inputVersion(project.id), compact: true) { dropped in
+                if key == "front" {
+                    switch dropped {
+                    case .url(let url): store.setImage(fromURL: url, for: project.id)
+                    case .image(let image): store.setImage(image, for: project.id)
+                    }
+                } else {
+                    switch dropped {
+                    case .url(let url): store.setMultiviewImage(fromURL: url, view: key, for: project.id)
+                    case .image(let image): store.setMultiviewImage(image, view: key, for: project.id)
+                    }
+                }
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var singleImagePane: some View {
         ZStack(alignment: .topTrailing) {
             ImageDropView(imageURL: store.imageURL(for: project),
                           reloadKey: store.inputVersion(project.id)) { dropped in
@@ -245,10 +299,11 @@ struct ProjectDetailView: View {
             }
         }
 
-        // Island 2 — SHAPE: section icon + setting · | · action
+        // Island 2 — SHAPE: imported meshes have no geometry generation action.
+        if !project.isImportedMesh {
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 12) {
-                configButton(settingsLabel, icon: "cube", disabled: shapeJob.isRunning) {
+                configButton(settingsLabel, icon: "cube", disabled: shapeJob.isRunning || paintJob.isRunning) {
                     showSettings = true
                 }
                 .help("Shape model & quality")
@@ -260,6 +315,13 @@ struct ProjectDetailView: View {
             }
             .padding(.horizontal, 10)
         }
+        } else {
+            ToolbarItem(placement: .primaryAction) {
+                Label("Imported mesh", systemImage: "cube")
+                    .foregroundStyle(.secondary)
+                    .help(project.importedMeshNameRaw ?? "")
+            }
+        }
 
         // Island 3 — PAINT: same template, paint-colored action. Visible as soon as
         // the project has an image so the pipeline is discoverable; the action is
@@ -270,7 +332,7 @@ struct ProjectDetailView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 12) {
-                    configButton(paintLabel, icon: "paintpalette", disabled: paintJob.isRunning) {
+                    configButton(paintLabel, icon: "paintpalette", disabled: paintJob.isRunning || shapeJob.isRunning) {
                         showPaintSettings = true
                     }
                     .help("Paint settings")
@@ -291,12 +353,10 @@ struct ProjectDetailView: View {
     // MARK: - install-state gates (§4.9 weightsMissing / §5 edge states)
 
     private var anyShapeModelInstalled: Bool {
-        runtime.state.installState(.shapeSmall).isInstalled
-            || runtime.state.installState(.shapeLarge).isInstalled
+        runtime.state.installState(project.shapeModel.modelID).isInstalled
     }
     private var anyPaintModelInstalled: Bool {
-        runtime.state.installState(.paintSmall).isInstalled
-            || runtime.state.installState(.paintLarge).isInstalled
+        runtime.state.installState(project.paintModel.modelID).isInstalled
     }
     private var hasShapeMesh: Bool { store.shapeMeshURL(for: project) != nil }
 
@@ -354,15 +414,18 @@ struct ProjectDetailView: View {
                 actionPill("Stop", "stop.fill", fill: .red) { runtime.cancelShape(project.id) }
                     .disabled(!shapeJob.isCancellable)
                     .opacity(shapeJob.isCancellable ? 1 : 0.45)
-            } else if !anyShapeModelInstalled {
+            } else if !anyShapeModelInstalled || (project.autoPaint && !anyPaintModelInstalled) {
                 // No shape weights at all: an explicit CTA that routes to the model
                 // manager (§4.9 weightsMissing — never a bare error).
                 actionPill("Get Models", "arrow.down.circle", fill: .gray) { runtime.showModelManager() }
-                    .help("Install a shape model to generate")
+                    .help("Install the selected shape and, for automatic texturing, paint models")
+                    .disabled(paintJob.isRunning)
             } else if project.generations.isEmpty {
-                actionPill("Generate", "play.fill", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                actionPill(project.autoPaint ? "Generate + Paint" : "Generate", "play.fill", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                    .disabled(paintJob.isRunning)
             } else {
-                actionPill("Regenerate", "arrow.clockwise", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                actionPill(project.autoPaint ? "Generate + Paint" : "Regenerate", "arrow.clockwise", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                    .disabled(paintJob.isRunning)
             }
         }
     }
@@ -381,8 +444,8 @@ struct ProjectDetailView: View {
             // Gated until a shape mesh exists; the island carries the reason tooltip
             // (macOS hides help tags on disabled controls).
             actionPill("Paint", "paintbrush.fill", fill: paintPink) { runtime.requestPaint(project.id) }
-                .disabled(!hasShapeMesh)
-                .opacity(hasShapeMesh ? 1 : 0.45)
+                .disabled(!hasShapeMesh || shapeJob.isRunning || (project.isImportedMesh && store.imageURL(for: project) == nil))
+                .opacity(hasShapeMesh && !shapeJob.isRunning && (!project.isImportedMesh || store.imageURL(for: project) != nil) ? 1 : 0.45)
                 .help(hasShapeMesh ? "Generate a texture" : "")
         }
     }
@@ -458,6 +521,12 @@ struct ProjectDetailView: View {
         if let meshURL {
             VStack {
                 HStack {
+                    if let count = MeshDecimator.triangleCount(at: meshURL, textured: texture != nil) {
+                        Text("\(count.formatted()) tris")
+                            .font(.caption.monospacedDigit())
+                            .padding(6)
+                            .background(.regularMaterial, in: Capsule())
+                    }
                     Spacer()
                     Menu {
                         ForEach(MeshExportFormat.allCases) { fmt in
@@ -524,7 +593,8 @@ struct ProjectDetailView: View {
     /// so it updates immediately when you change quality. Full quant is omitted.
     private var settingsLabel: String {
         let s = project.resolvedSettings
-        return s.quant == .full ? s.model.label : "\(s.model.label) · \(s.quant.label)"
+        let base = s.quant == .full ? s.model.label : "\(s.model.label) · \(s.quant.label)"
+        return s.triangleLimit.map { "\(base) · ≤\($0.formatted()) tris" } ?? base
     }
 
     /// What to show in the viewer: the latest streamed preview mesh while running,

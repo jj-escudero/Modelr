@@ -45,7 +45,7 @@ enum AppEvent: Equatable {
     case shapeStaged(project: UUID, token: UInt64, error: String?)
     case shapeEngineStage(project: UUID, token: UInt64, stage: ShapeStage, fraction: Double?)
     case shapeEngineFinished(project: UUID, token: UInt64, result: EngineResult)
-    case shapeCommitFinished(project: UUID, token: UInt64, error: String?)
+    case shapeCommitFinished(project: UUID, token: UInt64, error: String?, autoPaintModel: ModelID? = nil)
     case shapeCancelRequested(project: UUID)
     case shapeFailureDismissed(project: UUID)
 

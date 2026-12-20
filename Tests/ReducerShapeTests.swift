@@ -5,6 +5,29 @@ import XCTest
 /// drops.
 final class ReducerShapeTests: XCTestCase {
 
+    func testAutoPaintStartsOnlyAfterSuccessfulShapeCommit() {
+        var w = ShapeWalker()
+        w.toLoading()
+        w.send(.shapeEngineFinished(project: w.project, token: w.token, result: .success))
+        XCTAssertEqual(w.state.paintState(w.project), .idle)
+        let effects = w.send(.shapeCommitFinished(project: w.project, token: w.token, error: nil,
+                                                  autoPaintModel: .paintSmall))
+        XCTAssertEqual(w.jobState, .idle)
+        XCTAssertEqual(w.state.paintState(w.project), .preparing)
+        XCTAssertEqual(effects, [.stagePaint(project: w.project, token: w.state.paint[w.project]!.token)])
+        XCTAssertEqual(w.send(.shapeCommitFinished(project: w.project, token: w.token, error: nil,
+                                                   autoPaintModel: .paintSmall)), [])
+    }
+
+    func testAutoPaintDoesNotStartAfterFailedShapeCommit() {
+        var w = ShapeWalker()
+        w.toLoading()
+        w.send(.shapeEngineFinished(project: w.project, token: w.token, result: .success))
+        _ = w.send(.shapeCommitFinished(project: w.project, token: w.token, error: "bad mesh",
+                                        autoPaintModel: .paintSmall))
+        XCTAssertEqual(w.state.paintState(w.project), .idle)
+    }
+
     // MARK: happy path
 
     func testGenerateStagesThenWaitsThenRuns() {

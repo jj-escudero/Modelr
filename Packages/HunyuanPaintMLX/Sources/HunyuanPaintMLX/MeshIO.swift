@@ -15,10 +15,13 @@ public struct LoadedMesh {
     public let faces: [UInt32]     // flat, [faceCount*3], triangle indices
     public let vertexCount: Int
     public let faceCount: Int
+    /// Original UVs in top-left (glTF) convention.
+    public let uvs: [Float]?
 
-    public init(vertices: [Float], faces: [UInt32]) {
+    public init(vertices: [Float], faces: [UInt32], uvs: [Float]? = nil) {
         self.vertices = vertices
         self.faces = faces
+        self.uvs = uvs
         self.vertexCount = vertices.count / 3
         self.faceCount = faces.count / 3
     }

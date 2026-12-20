@@ -48,10 +48,10 @@ targets:
         product: HunyuanPaintMLX
     settings:
       base:
-        PRODUCT_NAME: Modelr
-        PRODUCT_BUNDLE_IDENTIFIER: com.zimeng.Modelr
+        PRODUCT_NAME: Modelr Multiview
+        PRODUCT_BUNDLE_IDENTIFIER: com.zimeng.ModelrMultiview
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_KEY_CFBundleDisplayName: Modelr
+        INFOPLIST_KEY_CFBundleDisplayName: Modelr Multiview
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.graphics-design"
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Zimeng"
         INFOPLIST_KEY_NSHighResolutionCapable: "YES"
@@ -75,7 +75,7 @@ targets:
       - Sources/BackgroundRemover.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.zimeng.ModelrTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.zimeng.ModelrMultiviewTests
         GENERATE_INFOPLIST_FILE: "YES"
 
 schemes:

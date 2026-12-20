@@ -57,6 +57,105 @@ final class ProjectStorePaintTests: XCTestCase {
         if mr { try Data(repeating: 3, count: 64).write(to: staged.outMR) }
     }
 
+    func testImportedMeshPaintSnapshotsWithoutRegeneration() throws {
+        let url = root.appendingPathComponent("triangle.obj")
+        let obj = """
+        v 0 0 0
+        v 1 0 0
+        v 0 1 0
+        vt 0 0
+        vt 1 0
+        vt 0 1
+        f 1/1 2/2 3/3
+        """
+        try obj.write(to: url, atomically: true, encoding: .utf8)
+        let p = try store.importMesh(from: url, geometry: MeshImport.read(url))
+        XCTAssertTrue(p.isImportedMesh)
+        XCTAssertTrue(p.importedHasUV)
+        XCTAssertEqual(p.generations.count, 1)
+        XCTAssertThrowsError(try store.stagePaintRun(for: p.id)) // reference required
+        let image = root.appendingPathComponent("import-reference.png")
+        try Self.tinyPNG.write(to: image)
+        store.setImage(fromURL: image, for: p.id)
+        let first = try store.stagePaintRun(for: p.id)
+        XCTAssertNotNil(first.preservedUV)
+        XCTAssertNil(first.triangleLimit)
+        XCTAssertEqual(Set(first.referenceViews.keys), ["front"])
+        XCTAssertTrue(first.source.isImported)
+        XCTAssertEqual(first.source.triangleCountRaw, 1)
+        let firstInput = first.image
+        store.setMultiviewImage(fromURL: image, view: "top", for: p.id)
+        // A real binary tmesh fixture, preserving the original face count.
+        let original = try Data(contentsOf: first.shapeMesh)
+        var painted = original.prefix(8 + 3*24)
+        painted.append(try Data(contentsOf: XCTUnwrap(first.preservedUV)))
+        painted.append(original.suffix(12))
+        try painted.write(to: first.outMesh)
+        try Self.tinyPNG.write(to: first.outTexture)
+        XCTAssertNil(store.commitPaintRun(first))
+        let paint = try XCTUnwrap(store.project(p.id)?.currentGeneration)
+        XCTAssertEqual(paint.inputFileName, firstInput.lastPathComponent)
+        XCTAssertEqual(paint.paintPreservedUVRaw, true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstInput.path))
+
+        let reloaded = ProjectStore(rootDir: root)
+        XCTAssertTrue(reloaded.project(p.id)!.isImportedMesh)
+        XCTAssertTrue(reloaded.project(p.id)!.importedHasUV)
+        let next = try reloaded.stagePaintRun(for: p.id)
+        XCTAssertEqual(Set(next.referenceViews.keys), ["front","top"])
+        XCTAssertNotEqual(next.image, firstInput)
+        XCTAssertEqual(next.source.id, first.source.id)
+        reloaded.discardPaintRun(next)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: next.image.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstInput.path))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), obj)
+    }
+
+    func testTriangleLimitAndAutomaticPaintSnapshot() throws {
+        let p = store.newProject()
+        let img = root.appendingPathComponent("auto.png")
+        try Self.tinyPNG.write(to: img)
+        store.setImage(fromURL: img, for: p.id)
+        store.setTriangleLimit(100, for: p.id)
+        store.setAutoPaint(true, for: p.id)
+        store.setPaintModel(.small, for: p.id)
+        let staged = try store.stageShapeRun(for: p.id)
+        XCTAssertEqual(staged.settings.triangleLimit, 100)
+        XCTAssertEqual(staged.autoPaintSettings?.model, .small)
+        store.setAutoPaint(false, for: p.id)
+        store.setPaintModel(.large, for: p.id)
+        store.setTriangleLimit(500, for: p.id)
+
+        let positions: [SIMD3<Float>] = [SIMD3(0,0,0), SIMD3(1,0,0), SIMD3(0,1,0)]
+        let faces: [SIMD3<UInt32>] = [SIMD3(0,1,2)]
+        try MeshDecimator.serialize(positions: positions, faces: faces).write(to: staged.mesh)
+        XCTAssertNil(store.commitShapeRun(staged, originalTriangleCount: 123))
+        let gen = try XCTUnwrap(store.project(p.id)?.currentGeneration)
+        XCTAssertEqual(gen.triangleLimitRaw, 100)
+        XCTAssertEqual(gen.originalTriangleCountRaw, 123)
+        XCTAssertEqual(gen.triangleCountRaw, 1)
+        let paint = try store.stagePaintRun(for: p.id, sourceShapeID: staged.genID,
+                                            settingsOverride: staged.autoPaintSettings)
+        XCTAssertEqual(paint.settings.model, .small)
+        XCTAssertEqual(paint.source.id, staged.genID)
+        XCTAssertEqual(paint.image, staged.input)
+    }
+
+    func testShapeCommitRejectsMeshAboveLimit() throws {
+        let p = store.newProject()
+        let img = root.appendingPathComponent("limit.png")
+        try Self.tinyPNG.write(to: img)
+        store.setImage(fromURL: img, for: p.id)
+        store.setTriangleLimit(100, for: p.id)
+        let run = try store.stageShapeRun(for: p.id)
+        let positions: [SIMD3<Float>] = [SIMD3(0,0,0), SIMD3(1,0,0), SIMD3(0,1,0)]
+        let faces = Array(repeating: SIMD3<UInt32>(0,1,2), count: 101)
+        try MeshDecimator.serialize(positions: positions, faces: faces).write(to: run.mesh)
+        XCTAssertNotNil(store.commitShapeRun(run))
+        XCTAssertTrue(store.project(p.id)!.generations.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: run.mesh.path))
+    }
+
     // MARK: - commit
 
     func testPBRCommitRecordsMRAndSeed() throws {

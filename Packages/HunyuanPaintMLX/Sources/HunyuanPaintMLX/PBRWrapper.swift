@@ -111,18 +111,46 @@ public struct PBRWrapper {
         return out
     }
 
+    /// Keep a canonical front anchor for DINO; only the dual reference UNet
+    /// sees the optional photographs. No directional labels are learned here.
+    static func referenceLatents(front: String, additional: [String:String], size: Int,
+                                 encode: ([MLXArray])->MLXArray) -> MLXArray {
+        let paths=[front]+["left","back","right","top","bottom"].compactMap { additional[$0] }
+        let latents=paths.map { path in
+            let z=encode([prepRGB(path,size)])
+            eval(z)
+            return z
+        }
+        let joined=latents.count==1 ? latents[0] : concatenated(latents,axis:0)
+        return joined.expandedDimensions(axis:0)
+    }
+
     /// Dual-pass reference features + DINO projection + RoPE — constant across diffusion steps.
     public func prepare(refLat: MLXArray, dinoHidden: MLXArray, posmap: MLXArray,
                         H: Int, nGen: Int) -> (ced: [String: MLXArray], dino: MLXArray,
                                                rope: [Int: (MLXArray, MLXArray)]) {
         let B = refLat.dim(0), nRef = refLat.dim(1)
-        let rl = refLat.reshaped([B * nRef, H, refLat.dim(3), 4])
-        let refText = broadcast(w.a("learned_text_clip_ref").expandedDimensions(axis: 0), to: [B * nRef, 77, 1024])
-        let xa = XAttn(mode: "w", numInBatch: nRef, nPbr: 1)
-        let dual = PaintUNet(wd, pbr: true)   // dual ref unet uses PBR blocks with all use-flags OFF
-        _ = dual(rl, zeros([B * nRef]), refText, xattn: xa)             // writes xa.conditionEmbed
+        let refText = broadcast(w.a("learned_text_clip_ref").expandedDimensions(axis: 0), to: [B, 77, 1024])
+        let dual = PaintUNet(wd, pbr: true)
+        var features=[String:[MLXArray]]()
+        for i in 0..<nRef {
+            let xa = XAttn(mode:"w",numInBatch:1,nPbr:1)
+            _ = dual(refLat[0...,i],zeros([B]),refText,xattn:xa)
+            for (key,tokens) in xa.conditionEmbed {
+                let l=tokens.dim(1), side=Int(Double(l).squareRoot()), c=tokens.dim(2)
+                // Bound attention cost for extra views at production resolution;
+                // retain the full front sequence and all low-resolution side tokens.
+                let value: MLXArray
+                if i>0, side>=16, side%2==0,side*side==l {
+                    value=mean(tokens.reshaped([B,side/2,2,side/2,2,c]),axes:[2,4]).reshaped([B,l/4,c])
+                } else { value=tokens }
+                features[key,default:[]].append(value)
+            }
+            if nRef>1 { eval(features.values.compactMap(\.last)) }
+        }
+        let ced=features.mapValues { $0.count==1 ? $0[0] : concatenated($0,axis:1) }
         let dino = PBRWrapper.imageProj(dinoHidden, w, "image_proj_model_dino")
-        return (xa.conditionEmbed, dino, ropeByTokens(posmap, hLat: H, nGen: nGen))
+        return (ced, dino, ropeByTokens(posmap, hLat: H, nGen: nGen))
     }
 
     /// One PBR UNet velocity prediction. sample [B,nPbr,nGen,H,W,4].
