@@ -31,6 +31,14 @@ struct PaintSettingsPopover: View {
                     Text("Experimental PBR: give the denoiser every available guide (up to six). Front stays the global guide. Uses more GPU memory and time. Independent of projection below.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
+                if project.paintModel == .large {
+                    Toggle("Repair occlusions",isOn:Binding(
+                        get:{ store.project(projectID)?.paintRepairOcclusionsRaw != false },
+                        set:{ store.setOcclusionRepair($0,for:projectID) }))
+                        .toggleStyle(.switch)
+                    Text("Reduce color bleeding at depth edges, then fill unobserved areas from the corrected surface. Affects base color only.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 Toggle("Project and validate references", isOn: Binding(
                     get: { store.project(projectID)?.paintProjectReferences ?? true },
                     set: { store.setPaintProjection($0, for: projectID) }))

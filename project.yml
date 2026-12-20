@@ -41,6 +41,12 @@ targets:
     sources:
       - Sources
       - Resources/Assets.xcassets
+      - path: scripts/pbr_occlusion_trial/app_worker.py
+        buildPhase: resources
+      - path: scripts/pbr_occlusion_trial/run.py
+        buildPhase: resources
+      - path: scripts/pbr_material_continuity.py
+        buildPhase: resources
     dependencies:
       - package: Hy3DMLX
         product: Hy3DMLX

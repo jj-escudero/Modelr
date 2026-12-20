@@ -315,7 +315,9 @@ public final class PaintPipeline {
                          onProgress: ((String, Float) -> Void)? = nil,
                          isCancelled: () -> Bool = { false },
                          onViews: ((Data) -> Void)? = nil,
-                         diffusionReferencePaths: [String:String] = [:]) throws -> PBRPaintResult? {
+                         diffusionReferencePaths: [String:String] = [:],
+                         surfaceRepair: PBRSurfaceRepair? = nil,
+                         onRepairMesh: (([Float],[UInt32],[Float]) throws -> Void)? = nil) throws -> PBRPaintResult? {
         onProgress?("Loading paint model", 0.02)
         let (vae, wrap, dino, srModel) = try loadPBR()
         if isCancelled() { return nil }
@@ -379,21 +381,32 @@ public final class PaintPipeline {
         }
         var alb = decode(latents[0, 0]), mr = decode(latents[0, 1])
         if let p = debugPathPrefix { saveRGB(concatenated(alb, axis: 1), "\(p).views.png") }  // debug: albedo views grid
+        var fixed = try surfaceRepair?.correct(alb,controlRenderer,elevs,azims,isCancelled)
         if let sr = srModel {
             onProgress?("Super-resolving", 0.88)
             func up(_ v: MLXArray) -> MLXArray { clip(sr(v.expandedDimensions(axis: 0))[0], min: 0, max: 1) }
-            alb = alb.map(up); mr = mr.map(up)
+            alb = alb.map(up); mr = mr.map(up); fixed = fixed?.map(up)
             eval(alb[0])
         }
         if isCancelled() { return nil }
 
         onProgress?("Baking textures", 0.93)
-        let (texs, covered) = R.bakeMulti([alb, mr], elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source, centeredSamples: true)
+        let (texs, covered) = R.bakeMulti([alb, mr] + (fixed.map { [$0] } ?? []), elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source, centeredSamples: true)
         guard !isCancelled() else { return nil }
-        let texA = try projectReferences(referencePaths, onto: R, from: controlRenderer,
+        let texA: MLXArray
+        if let surfaceRepair {
+            onProgress?("Baking occlusions and material continuity", 0.95)
+            try onRepairMesh?(atlas.vertices,atlas.faces,atlas.uv)
+            let candidate=try surfaceRepair.finish(R,texs[0],texs[2],covered,isCancelled)
+            // Exact projected references retain priority over the corrected fallback.
+            texA = try projectReferences(referencePaths,onto:R,from:controlRenderer,dense:source,
+                        fallback:candidate,covered:covered,onProgress:onProgress,isCancelled:isCancelled) { color,_ in color }
+        } else {
+            texA = try projectReferences(referencePaths, onto: R, from: controlRenderer,
                 dense: source, fallback: texs[0], covered: covered, onProgress:onProgress,
                 isCancelled:isCancelled) { color, coverage in
-            return referencePaths.isEmpty ? MeshRender.inpaint(color, coverage) : R.fillProjected(color, coverage)
+                return referencePaths.isEmpty ? MeshRender.inpaint(color, coverage) : R.fillProjected(color, coverage)
+            }
         }
         guard !isCancelled() else { return nil }
         let texM = MeshRender.inpaint(texs[1], covered)

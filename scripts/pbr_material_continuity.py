@@ -39,7 +39,7 @@ if min(nv,nf)<=0 or len(d)!=8+32*nv+12*nf: parser.error('Invalid Modelr .tmesh')
 V=np.frombuffer(d,'<f4',nv*3,8).reshape(-1,3);uv=np.frombuffer(d,'<f4',nv*2,8+nv*24).reshape(-1,2);F=np.frombuffer(d,'<u4',nf*3,8+nv*32).reshape(-1,3)
 if F.max()>=nv or not np.isfinite(V).all() or not np.isfinite(uv).all() or uv.min()<0 or uv.max()>1: parser.error("Invalid indices, vertices or UVs")
 # Uniform triangle subdivision with welded edge nodes: propagation follows topology, not ambient distance.
-s=9;ij=[(i,j) for i in range(s+1) for j in range(s+1-i)];idx={k:t for t,k in enumerate(ij)};w=np.array([(1-(i+j)/s,i/s,j/s) for i,j in ij]);local=cKDTree(w)
+s=max(1,min(9,int(np.sqrt(320000/max(nf,1)))));ij=[(i,j) for i in range(s+1) for j in range(s+1-i)];idx={k:t for t,k in enumerate(ij)};w=np.array([(1-(i+j)/s,i/s,j/s) for i,j in ij]);local=cKDTree(w)
 world=np.einsum('lc,fcd->fld',w,V[F]); _,invid=np.unique(np.round(world.reshape(-1,3),6),axis=0,return_inverse=True)
 ids=invid.reshape(nf,-1);N=invid.max()+1
 edges=np.array([(t,idx[(i+di,j+dj)]) for t,(i,j) in enumerate(ij) for di,dj in [(1,0),(0,1),(1,-1)] if (i+di,j+dj) in idx])

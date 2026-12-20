@@ -364,6 +364,12 @@ final class ProjectStore {
         save()
     }
 
+    func setOcclusionRepair(_ enabled:Bool, for id:Project.ID) {
+        guard let i=projects.firstIndex(where:{ $0.id == id }) else { return }
+        projects[i].paintRepairOcclusionsRaw=enabled
+        save()
+    }
+
     func setPaintDenseBake(_ on: Bool, for id: Project.ID) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
         projects[i].paintDenseBake = on
@@ -949,6 +955,7 @@ final class ProjectStore {
         gen.importedUVFileName = src.importedUVFileName
         gen.paintPreservedUVRaw = staged.preservedUV != nil
         gen.paintProjectedReferencesRaw = s.projectReferences && !staged.referenceViews.isEmpty
+        gen.paintOcclusionRepairUsedRaw = staged.settings.model == .large && staged.settings.repairOcclusions
         gen.paintDenseBakeUsedRaw = staged.denseMesh != nil
         gen.paintDiffusionReferenceCountRaw = s.diffusionReferences ? max(1, staged.referenceViews.count) : 1
         gen.triangleLimitRaw = staged.triangleLimit

@@ -443,7 +443,7 @@ final class AppRuntime {
                 meshURL: staged.engineMesh, imageURL: staged.image,
                 denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
                 referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
-                diffusionViews: staged.settings.diffusionReferences ? staged.referenceViews : [:],
+                repairOcclusions: staged.settings.repairOcclusions, diffusionViews: staged.settings.diffusionReferences ? staged.referenceViews : [:],
                 output: staged.outMesh, texture: staged.outTexture, mrTexture: staged.outMR,
                 weightsRoot: weightsRoot,
                 res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,

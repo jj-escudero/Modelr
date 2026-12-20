@@ -249,6 +249,7 @@ struct PaintSettings {
     let seed: UInt64?
     var projectReferences: Bool = true
     var denseBake: Bool = true
+    var repairOcclusions: Bool = true
     var diffusionReferences: Bool = false
 }
 
@@ -287,6 +288,7 @@ struct Project: Identifiable, Codable, Hashable {
     var paintSuperresRaw: Bool?
     var paintFacesRaw: Int?
     var paintSeedRaw: UInt64?
+    var paintRepairOcclusionsRaw: Bool?
     var paintDiffusionReferencesRaw: Bool?
     var paintProjectReferencesRaw: Bool?
     var paintDenseBakeRaw: Bool?
@@ -436,12 +438,14 @@ struct Project: Identifiable, Codable, Hashable {
             return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
                                  tex: paintTex, superres: paintSuperres, faces: paintFaces,
                                  seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
                                  diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
         }
         let q = paintQuality
         return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
                              superres: q.superres, faces: q.faces, seed: nil,
                              projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
                                  diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
     }
 }
@@ -471,6 +475,7 @@ struct Generation: Identifiable, Codable, Hashable {
     var paintPreservedUVRaw: Bool? = nil
     var paintDiffusionReferenceCountRaw: Int? = nil
     var paintProjectedReferencesRaw: Bool? = nil
+    var paintOcclusionRepairUsedRaw: Bool? = nil
     var paintDenseBakeUsedRaw: Bool? = nil
     var multiViewImagesRaw: [String: String]? = nil
     var paintedMeshFileName: String? = nil    // (legacy) textured .tmesh

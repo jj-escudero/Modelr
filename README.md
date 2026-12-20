@@ -90,3 +90,14 @@ DINO guide. There are no learned camera labels for these extra reference tokens:
 projection as well when precise placement matters. This switch is off by default,
 doesn't change the geometry model and isn't needed to open older Paint versions.
 Paint history shows the number of AI guides for new generations.
+
+
+### Local PBR surface repair (Multiview)
+
+For a source build, run `bash scripts/setup_pbr_runtime.sh` once. The PBR panel's
+**Repair occlusions** switch is enabled by default; disable it for the original
+paint path without the Python dependency. Color/RGB is unchanged. The PBR worker
+runs locally, makes no downloads during paint, and modifies base color only.
+Guide diffusion with all views, reference projection and dense bake remain
+independent controls. For the settings used in the HD/orc comparison use
+Balanced, all-view diffusion on, reference projection off and dense bake off.

@@ -57,6 +57,20 @@ final class ProjectStorePaintTests: XCTestCase {
         if mr { try Data(repeating: 3, count: 64).write(to: staged.outMR) }
     }
 
+    func testPBRRepairDefaultsToOnButDoesNotAffectRGB() throws {
+        let id = store.newProject().id
+        store.setPaintModel(.large, for:id)
+        XCTAssertTrue(try XCTUnwrap(store.project(id)).resolvedPaintSettings.repairOcclusions)
+        store.setOcclusionRepair(false, for:id)
+        let reopened = ProjectStore(rootDir:root)
+        XCTAssertFalse(try XCTUnwrap(reopened.project(id)).resolvedPaintSettings.repairOcclusions)
+        reopened.setOcclusionRepair(true, for:id)
+        reopened.setPaintAdvanced(true, for:id)
+        XCTAssertTrue(try XCTUnwrap(reopened.project(id)).resolvedPaintSettings.repairOcclusions)
+        reopened.setPaintModel(.small, for:id)
+        XCTAssertFalse(try XCTUnwrap(reopened.project(id)).resolvedPaintSettings.repairOcclusions)
+    }
+
     func testImportedMeshPaintSnapshotsWithoutRegeneration() throws {
         let url = root.appendingPathComponent("triangle.obj")
         let obj = """

@@ -85,7 +85,7 @@ final class PaintEngine {
     /// use the same strings the RGB path emits, so `mapPaintStage` maps them into the
     /// same reducer stages ("Baking textures" still matches the "Baking" prefix).
     @discardableResult
-    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], diffusionViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
+    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], repairOcclusions: Bool = true, diffusionViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
                   weightsRoot: URL, res: Int, steps: Int, tex: Int, superres: Bool, seed: UInt64,
                   viewsDir: URL,
                   onProgress: @escaping (String, Double?) -> Void,
@@ -108,7 +108,43 @@ final class PaintEngine {
 
             var viewIdx = 0
             let result: PBRPaintResult?
+            let work=FileManager.default.temporaryDirectory.appendingPathComponent("modelr-pbr-" + UUID().uuidString,isDirectory:true)
+            defer { try? FileManager.default.removeItem(at:work) }
             do {
+                let repair:PBRSurfaceRepair?
+                if repairOcclusions {
+                    try FileManager.default.createDirectory(at:work,withIntermediateDirectories:false)
+                    let appSupport=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:false)
+                    let python=appSupport.appendingPathComponent("Modelr-Multiview/pbr-runtime/bin/python3")
+                    guard FileManager.default.isExecutableFile(atPath:python.path),
+                          let script=Bundle.main.url(forResource:"app_worker",withExtension:"py") else {
+                        throw NSError(domain:"PBRRepair",code:1,userInfo:[NSLocalizedDescriptionKey:"PBR surface repair is not installed. Run scripts/setup_pbr_runtime.sh and rebuild the app."])
+                    }
+                    let refs=referenceViews.merging(diffusionViews){first,_ in first}
+                    let paths=([imageURL]+["left","right","back","top","bottom"].compactMap { refs[$0] }).map(\.path)
+                    repair=PBRSurfaceRepair(work:work) { mode in
+                        if run.cancelled { throw CancellationError() }
+                        let process=Process(), log=work.appendingPathComponent("worker-"+mode+".log")
+                        try Data().write(to:log)
+                        let handle=try FileHandle(forWritingTo:log); defer {try? handle.close()}
+                        process.executableURL=python
+                        process.arguments=["-B",script.path,mode,work.path]+paths
+                        var env=ProcessInfo.processInfo.environment
+                        env.removeValue(forKey:"PYTHONPATH");env.removeValue(forKey:"PYTHONHOME")
+                        for key in ["OPENBLAS_NUM_THREADS","OMP_NUM_THREADS","VECLIB_MAXIMUM_THREADS"] { env[key]="1" }
+                        process.environment=env
+                        process.standardOutput=handle;process.standardError=handle
+                        try process.run()
+                        while process.isRunning {
+                            if run.cancelled {process.terminate();process.waitUntilExit();throw CancellationError()}
+                            Thread.sleep(forTimeInterval:0.1)
+                        }
+                        guard process.terminationStatus==0 else {
+                            let message=(try? String(contentsOf:log,encoding:.utf8)) ?? ""
+                            throw NSError(domain:"PBRRepair",code:2,userInfo:[NSLocalizedDescriptionKey:"PBR repair ("+mode+") failed: "+String(message.suffix(900))])
+                        }
+                    }
+                } else { repair=nil }
                 result = try pipe.paintPBR(
                     mesh: loaded, imagePath: imageURL.path, denseMesh: dense, referencePaths: referenceViews.mapValues(\.path), guidance: 3.0, seed: seed,
                     onProgress: { stage, frac in onProgress(stage, Double(frac)) },
@@ -118,7 +154,8 @@ final class PaintEngine {
                         viewIdx += 1
                         try? data.write(to: u)
                         onViews(u)
-                    }, diffusionReferencePaths: diffusionViews.mapValues(\.path))
+                    }, diffusionReferencePaths: diffusionViews.mapValues(\.path),surfaceRepair:repair,
+                    onRepairMesh: { v,f,uv in try PaintMeshWriter.write(vertices:v,faces:f,uvs:uv,to:work.appendingPathComponent("mesh.tmesh")) })
             } catch {
                 self.cachedKey = nil; self.cachedPipe = nil      // failed load → retry fresh next time
                 onFinish(.failure("Couldn't paint the mesh: \(error.localizedDescription)"))
