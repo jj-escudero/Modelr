@@ -6,6 +6,15 @@ from PIL import Image
 from run import correct_view, finish
 
 def main(mode,work,refs):
+    if mode=='edge':
+        directory=Path(__file__).with_name('edge_witness')
+        sys.path.insert(0,str(directory))
+        sys.argv=['repair','--geometry',str(work),'--observations',str(work),'--mesh',str(work/'mesh.tmesh'),
+                  '--color',str(work/'final-color.png'),'--mr',str(work/'final-mr.png'),
+                  '--color-sheet',str(work/'decoder-color.png'),'--mr-sheet',str(work/'decoder-mr.png'),
+                  '--output',str(work/'edge-result')]
+        runpy.run_path(str(directory/'repair.py'),run_name='__main__')
+        return
     if mode=='views':
         for i in range(6):
             tile=np.asarray(Image.open(work/f'original{i}.png').convert('RGB'),dtype=float)

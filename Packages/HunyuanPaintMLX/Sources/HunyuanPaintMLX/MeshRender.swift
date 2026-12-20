@@ -286,7 +286,8 @@ public final class MeshRender {
     public func bakeMulti(_ viewSets: [[MLXArray]], _ elevs: [Float], _ azims: [Float],
                           textureSize: Int, exp: Float = 6, weights: [Float]? = nil, eps: Float = 0.05,
                           viewMasks: [MLXArray]? = nil, sourceRenderer: MeshRender? = nil,
-                          dominantView: Bool = false, centeredSamples: Bool = false)
+                          dominantView: Bool = false, centeredSamples: Bool = false,
+                          observation: ((Int, MLXArray, MLXArray, MLXArray, MLXArray) -> Void)? = nil)
         -> (textures: [MLXArray], covered: MLXArray) {
         let w = weights ?? [Float](repeating: 1, count: elevs.count)
         let T = textureSize
@@ -341,6 +342,7 @@ public final class MeshRender {
                 vis = vis * (alpha .> 0.92).asType(.float32)
             }
             let wgt = (vis * cosw).reshaped([K, 1])
+            observation?(vi, rfc, cfc, wgt, uvMask)
             if dominantView {
                 // Pick the most face-on visible photograph; ties retain the first camera.
                 // Averaging different placements of a stripe produces a false second edge.

@@ -391,9 +391,29 @@ public final class PaintPipeline {
         if isCancelled() { return nil }
 
         onProgress?("Baking textures", 0.93)
-        let (texs, covered) = R.bakeMulti([alb, mr] + (fixed.map { [$0] } ?? []), elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source, centeredSamples: true)
+        // Use the experimentally validated bake scale only; other presets keep the existing repair.
+        let edge = (tex == 2048 && alb.count == 6 && alb[0].dim(0) == 512 && srModel == nil) ? surfaceRepair : nil
+        var record: ((Int, MLXArray, MLXArray, MLXArray, MLXArray) -> Void)?
+        var recordError: Error?
+        if let edge {
+            try edge.writeImage(concatenated(alb,axis:1),"decoder-color.png")
+            try edge.writeImage(concatenated(mr,axis:1),"decoder-mr.png")
+            var ids: MLXArray?
+            record = { i,y,x,w,surface in
+                guard recordError == nil else { return }
+                if ids == nil {
+                    ids=MLXArray(surface.asArray(Bool.self).enumerated().compactMap { $0.element ? Int32($0.offset) : nil })
+                }
+                guard let ids else { return }
+                let samples=stacked([y,x,w.reshaped([-1])].map { take($0,ids,axis:0) },axis:1)
+                do { try edge.write(samples.asArray(Float.self),"obs"+String(i)+".bin") }
+                catch { recordError=error }
+            }
+        }
+        let (texs, covered) = R.bakeMulti([alb, mr] + (fixed.map { [$0] } ?? []), elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source, centeredSamples: true, observation:record)
+        if let recordError { throw recordError }
         guard !isCancelled() else { return nil }
-        let texA: MLXArray
+        var texA: MLXArray
         if let surfaceRepair {
             onProgress?("Baking occlusions and material continuity", 0.95)
             try onRepairMesh?(atlas.vertices,atlas.faces,atlas.uv)
@@ -409,7 +429,15 @@ public final class PaintPipeline {
             }
         }
         guard !isCancelled() else { return nil }
-        let texM = MeshRender.inpaint(texs[1], covered)
+        var texM = MeshRender.inpaint(texs[1], covered)
+        if let edge {
+            onProgress?("Checking occluded color and PBR finishes",0.98)
+            try edge.writeImage(texA,"final-color.png")
+            try edge.writeImage(texM,"final-mr.png")
+            try edge.worker("edge")
+            texA = try edge.readImage("edge-result/color.png",tex)
+            texM = try edge.readImage("edge-result/mr.png",tex)
+        }
         eval(texA, texM)
         if let p = debugPathPrefix {
             // Audit only real surface texels before filling; never treat UV padding
