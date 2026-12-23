@@ -34,13 +34,40 @@ public struct Dinov2 {
         return x + mlp * w.a("\(p).layer_scale2.lambda1")
     }
 
+    /// PyTorch bicubic interpolation, align_corners=false, on the positional
+    /// table only (not image resampling). Keep the class token untouched.
+    static func positionTable(_ table: MLXArray, side: Int) -> MLXArray {
+        let n=table.dim(1)-1, old=Int(Double(n).squareRoot()), c=table.dim(2)
+        precondition(table.dim(0)==1 && old*old==n && side>0)
+        if side==old {return table}
+        var matrix=[Float](repeating:0,count:side*old)
+        let a:Double = -0.75
+        for i in 0..<side {
+            let at=(Double(i)+0.5)*Double(old)/Double(side)-0.5
+            let start=Int(floor(at))-1
+            for j in start..<(start+4) {
+                let x=abs(at-Double(j))
+                let val:Double
+                if x<=1 { val=((a+2)*x-(a+3))*x*x+1 }
+                else if x<2 { val=((a*x-5*a)*x+8*a)*x-4*a } else { val=0 }
+                matrix[i*old+min(old-1,max(j,0))]+=Float(val)
+            }
+        }
+        let M=MLXArray(matrix,[side,old])
+        let arr=table[0,1...,0...].reshaped([old,old,c]).asType(.float32)
+        let y=matmul(M,arr.reshaped([old,old*c])).reshaped([side,old,c])
+        let xy=matmul(M,y.transposed(1,0,2).reshaped([old,side*c])).reshaped([side,side,c]).transposed(1,0,2)
+        return concatenated([table[0...,0..<1,0...],xy.reshaped([1,side*side,c]).asType(table.dtype)],axis:1)
+    }
+
     /// pixel: [B,518,518,3] → last_hidden_state [B,1370,1536].
     public func callAsFunction(_ pixel: MLXArray) -> MLXArray {
         let p = L2D.conv(pixel, w, "embeddings.patch_embeddings.projection", stride: 14, padding: 0)
         let B = p.dim(0), C = p.dim(3)
         let patches = p.reshaped([B, p.dim(1) * p.dim(2), C])
         let cls = broadcast(w.a("embeddings.cls_token"), to: [B, 1, C])
-        var x = concatenated([cls, patches], axis: 1) + w.a("embeddings.position_embeddings")
+        precondition(p.dim(1)==p.dim(2))
+        var x = concatenated([cls, patches], axis: 1) + Self.positionTable(w.a("embeddings.position_embeddings"),side:p.dim(1))
         for i in 0 ..< layers { x = layer(x, "encoder.layer.\(i)") }
         return ln(x, "layernorm")
     }

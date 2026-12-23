@@ -1,0 +1,14 @@
+{
+  "j": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/centauro-desde-inicio-nativo-01/paint",
+  "cap": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/centauro-desde-inicio-nativo-01/paint/initial-conditioning",
+  "reg": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/centauro-desde-inicio-nativo-01/paint/iterative-decoder-review/round-01/revision-ia-regional/calibracion/camaras-512",
+  "refs": [
+    "front",
+    "left",
+    "back",
+    "right",
+    "top",
+    "bottom"
+  ],
+  "teacher": true
+}

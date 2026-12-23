@@ -11,6 +11,7 @@ public final class XAttn {
     public var conditionEmbed: [String: MLXArray]
     public var refScale: Float
     public var mvaScale: Float
+    var surfaceReferencePlan: SurfaceReferencePlan? // opt-in, conditional PBR branch only
     // PBR (2.1) extras
     public var nPbr: Int
     public var dino: MLXArray?

@@ -30,6 +30,7 @@ public struct PaintResult {
     public let vertices: [Float]   // flat xyz, unwrapped geometry
     public let faces: [UInt32]     // flat triangle indices
     public let uvs: [Float]        // flat uv, viewer convention (v-flipped to top-left)
+    public let normals: [Float]    // source directions mapped to output geometry; never used by bake
     public let albedoPNG: Data     // baked base-color texture as PNG bytes
 }
 
@@ -40,6 +41,7 @@ public struct PBRPaintResult {
     public let vertices: [Float]            // flat xyz, unwrapped geometry
     public let faces: [UInt32]              // flat triangle indices
     public let uvs: [Float]                 // flat uv, viewer convention (v-flipped to top-left)
+    public let normals: [Float]    // source directions mapped to output geometry; never used by bake
     public let albedoPNG: Data              // baked base-color texture as PNG bytes
     public let metallicRoughnessPNG: Data   // baked MR texture as PNG bytes (G=roughness, B=metallic)
 }
@@ -181,14 +183,18 @@ public final class PaintPipeline {
                     report:{ onProgress?($0,0.99) })
     }
 
-    private func atlasGeometry(_ mesh: LoadedMesh) -> (vertices: [Float], faces: [UInt32], uv: [Float])? {
+    func atlasGeometry(_ mesh: LoadedMesh) -> (vertices: [Float], faces: [UInt32], uv: [Float], sourceIDs: [UInt32]?, normals: [Float])? {
+        guard mesh.vertexCount > 0, mesh.faceCount > 0, mesh.vertices.count % 3 == 0,
+              mesh.faces.count % 3 == 0, mesh.faces.allSatisfy({ Int($0) < mesh.vertexCount }) else { return nil }
         if let uv = mesh.uvs {
             guard uv.count == mesh.vertexCount * 2,
                   uv.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
-            return (mesh.vertices, mesh.faces, uv)
+            return (mesh.vertices, mesh.faces, uv, nil, mesh.outputNormals(sourceIDs: nil))
         }
         guard let uw = xatlasUnwrap(vertices: mesh.vertices, vertexCount: mesh.vertexCount,
                                     faces: mesh.faces, faceCount: mesh.faceCount) else { return nil }
+        guard uw.vmapping.count == uw.vertexCount,
+              uw.vmapping.allSatisfy({ Int($0) < mesh.vertexCount }) else { return nil }
         var v = [Float](repeating: 0, count: uw.vertexCount * 3)
         for i in 0..<uw.vertexCount {
             let from = Int(uw.vmapping[i]) * 3
@@ -196,7 +202,7 @@ public final class PaintPipeline {
         }
         var uv = uw.uvs
         for i in 0..<(uv.count/2) { uv[i*2+1] = 1 - uv[i*2+1] }
-        return (v, uw.indices, uv)
+        return (v, uw.indices, uv, uw.vmapping, mesh.outputNormals(sourceIDs: uw.vmapping))
     }
 
     /// Weight-free diagnostic / preview of the same reference projection path used
@@ -216,7 +222,7 @@ public final class PaintPipeline {
                                                      covered: zeros([tex, tex]).asType(.bool),
                                                      onProgress: nil, isCancelled: { false }, finish: target.fillProjected)
         guard let png = pngData(color) else { return nil }
-        return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, albedoPNG: png)
+        return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, normals: atlas.normals, albedoPNG: png)
     }
 
     /// 2.0 RGB paint: geometry + reference image → unwrapped geometry + baked base-color texture.
@@ -300,7 +306,7 @@ public final class PaintPipeline {
         eval(texC)
         guard let albedoPNG = pngData(texC) else { return nil }
         onProgress?("Done", 1.0)
-        return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, albedoPNG: albedoPNG)
+        return PaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv, normals: atlas.normals, albedoPNG: albedoPNG)
     }
 
     /// 2.1 PBR paint: geometry + reference image → unwrapped geometry + baked albedo and
@@ -317,7 +323,57 @@ public final class PaintPipeline {
                          onViews: ((Data) -> Void)? = nil,
                          diffusionReferencePaths: [String:String] = [:],
                          surfaceRepair: PBRSurfaceRepair? = nil,
+                         albedoReviewer: PBRAlbedoReviewer? = nil,
                          onRepairMesh: (([Float],[UInt32],[Float]) throws -> Void)? = nil) throws -> PBRPaintResult? {
+        guard let parent = try PBRReviewHandoff.prepare(forReviewer: albedoReviewer != nil, generate: {
+            try generatePBRParent(mesh:mesh,imagePath:imagePath,denseMesh:denseMesh,
+                    referencePaths:referencePaths,guidance:guidance,seed:seed,debugPathPrefix:debugPathPrefix,
+                    onProgress:onProgress,isCancelled:isCancelled,onViews:onViews,
+                    diffusionReferencePaths:diffusionReferencePaths,surfaceRepair:surfaceRepair,onRepairMesh:onRepairMesh)
+        }, materialize: { parent in
+            if let debug = parent.debug { eval(parent.albedo,parent.mr,debug.covered) }
+            else { eval(parent.albedo,parent.mr) }
+        }, dropResidents: {
+            self.pbr=nil; self.rgb=nil
+        }, releaseUnusedBuffers: { MLX.Memory.clearCache() }) else { return nil }
+        // The reviewer sees the exact post-edge parent, never an intermediate bake.
+        guard let reviewed = try PBRMaterialReview.apply(albedoReviewer,vertices:parent.vertices,
+                    faces:parent.faces,uvs:parent.uv,normals:parent.normals,size:tex,
+                    albedo:parent.albedo,mr:parent.mr,cancelled:isCancelled) else { return nil }
+        let texA = reviewed, texM = parent.mr
+        eval(texA, texM)
+        if let p = debugPathPrefix, let (R,covered) = parent.debug {
+            // Audit only real surface texels before filling; never treat UV padding
+            // or a legitimate neutral material as an unpainted surface.
+            let (_, _, surface) = R.uvRasterize(tex)
+            let holes = surface.reshaped([tex, tex]) .&& (covered .== false)
+            saveRGB(broadcast(covered.asType(.float32).reshaped([tex, tex, 1]), to: [tex, tex, 3]), "\(p).coverage-direct.png")
+            saveRGB(broadcast(holes.asType(.float32).reshaped([tex, tex, 1]), to: [tex, tex, 3]), "\(p).coverage-holes.png")
+            // debug: render the texture back onto the mesh (bypasses GLB) at 3 angles
+            let dbg = [R.renderTextured(0, 20, 420, texA), R.renderTextured(0, 140, 420, texA), R.renderTextured(0, 260, 420, texA)]
+            saveRGB(concatenated(dbg, axis: 1), "\(p).rendercheck.png")
+        }
+        guard !isCancelled(), let albedoPNG = pngData(texA), let mrPNG = pngData(texM),
+              !isCancelled() else { return nil }
+        onProgress?("Done", 1.0)
+        return PBRPaintResult(vertices: parent.vertices, faces: parent.faces, uvs: parent.uv,
+                              normals: parent.normals, albedoPNG: albedoPNG, metallicRoughnessPNG: mrPNG)
+    }
+
+    private struct PBRParent {
+        let vertices: [Float], faces: [UInt32], uv: [Float], normals: [Float]
+        let albedo: MLXArray, mr: MLXArray
+        let debug: (renderer: MeshRender, covered: MLXArray)?
+    }
+
+    /// Keep model tuples, decoder closures, scheduler history and conditioning
+    /// tensors out of the stack frame which invokes the (possibly external) reviewer.
+    private func generatePBRParent(mesh: LoadedMesh, imagePath: String, denseMesh: LoadedMesh?,
+                                   referencePaths: [String:String], guidance: Float, seed: UInt64,
+                                   debugPathPrefix: String?, onProgress: ((String, Float) -> Void)?,
+                                   isCancelled: () -> Bool, onViews: ((Data) -> Void)?,
+                                   diffusionReferencePaths: [String:String], surfaceRepair: PBRSurfaceRepair?,
+                                   onRepairMesh: (([Float],[UInt32],[Float]) throws -> Void)?) throws -> PBRParent? {
         onProgress?("Loading paint model", 0.02)
         let (vae, wrap, dino, srModel) = try loadPBR()
         if isCancelled() { return nil }
@@ -355,6 +411,7 @@ public final class PaintPipeline {
         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)
         MLXRandom.seed(seed)
         var latents = MLXRandom.normal([1,2,N,h,h,4])
+        if surfaceRepair?.traceInitialConditioning==true {try surfaceRepair?.captureStart(normals,positions,latents,imagePath,diffusionReferencePaths,seed)}
         let (ced, dinoTok, rope) = wrap.prepare(refLat: refLat, dinoHidden: dinoHS, posmap: posmap, H: h, nGen: N)
         let dinoZero = zeros(dinoTok.shape)
         let nb = 1 * 2 * N
@@ -438,21 +495,8 @@ public final class PaintPipeline {
             texA = try edge.readImage("edge-result/color.png",tex)
             texM = try edge.readImage("edge-result/mr.png",tex)
         }
-        eval(texA, texM)
-        if let p = debugPathPrefix {
-            // Audit only real surface texels before filling; never treat UV padding
-            // or a legitimate neutral material as an unpainted surface.
-            let (_, _, surface) = R.uvRasterize(tex)
-            let holes = surface.reshaped([tex, tex]) .&& (covered .== false)
-            saveRGB(broadcast(covered.asType(.float32).reshaped([tex, tex, 1]), to: [tex, tex, 3]), "\(p).coverage-direct.png")
-            saveRGB(broadcast(holes.asType(.float32).reshaped([tex, tex, 1]), to: [tex, tex, 3]), "\(p).coverage-holes.png")
-            // debug: render the texture back onto the mesh (bypasses GLB) at 3 angles
-            let dbg = [R.renderTextured(0, 20, 420, texA), R.renderTextured(0, 140, 420, texA), R.renderTextured(0, 260, 420, texA)]
-            saveRGB(concatenated(dbg, axis: 1), "\(p).rendercheck.png")
-        }
-        guard let albedoPNG = pngData(texA), let mrPNG = pngData(texM) else { return nil }
-        onProgress?("Done", 1.0)
-        return PBRPaintResult(vertices: atlas.vertices, faces: atlas.faces, uvs: atlas.uv,
-                              albedoPNG: albedoPNG, metallicRoughnessPNG: mrPNG)
+        return PBRParent(vertices:atlas.vertices,faces:atlas.faces,uv:atlas.uv,normals:atlas.normals,
+                         albedo:texA,mr:texM,debug:debugPathPrefix == nil ? nil : (R,covered))
     }
+
 }

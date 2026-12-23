@@ -1,0 +1,24 @@
+{
+  "front": {
+    "guia": 1010,
+    "albedo": 1414,
+    "iou": 0.514,
+    "mejor_iou": 0.714,
+    "desplazamiento": [
+      8,
+      -3
+    ]
+  },
+  "back": {
+    "guia": 0,
+    "albedo": 0
+  },
+  "left": {
+    "guia": 0,
+    "albedo": 0
+  },
+  "right": {
+    "guia": 0,
+    "albedo": 0
+  }
+}

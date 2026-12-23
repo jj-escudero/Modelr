@@ -1,0 +1,116 @@
+{
+  "left_back": {
+    "left": {
+      "H11_falsos": [
+        143,
+        30
+      ],
+      "H16_corrige_de_esos": [
+        143,
+        30
+      ],
+      "H16_introduce_distintos": [
+        0,
+        0
+      ]
+    },
+    "back": {
+      "H11_falsos": [
+        0,
+        0
+      ],
+      "H16_corrige_de_esos": [
+        0,
+        0
+      ],
+      "H16_introduce_distintos": [
+        0,
+        0
+      ]
+    }
+  },
+  "left_top": {
+    "left": {
+      "H11_falsos": [
+        86,
+        16
+      ],
+      "H16_corrige_de_esos": [
+        86,
+        16
+      ],
+      "H16_introduce_distintos": [
+        0,
+        0
+      ]
+    },
+    "top": {
+      "H11_falsos": [
+        0,
+        0
+      ],
+      "H16_corrige_de_esos": [
+        0,
+        0
+      ],
+      "H16_introduce_distintos": [
+        0,
+        0
+      ]
+    }
+  },
+  "back_right": {
+    "back": {
+      "H11_falsos": [
+        7,
+        3
+      ],
+      "H16_corrige_de_esos": [
+        7,
+        3
+      ],
+      "H16_introduce_distintos": [
+        0,
+        0
+      ]
+    },
+    "right": {
+      "H11_falsos": [
+        136,
+        28
+      ],
+      "H16_corrige_de_esos": [
+        136,
+        28
+      ],
+      "H16_introduce_distintos": [
+        0,
+        0
+      ]
+    }
+  },
+  "back": {
+    "ganados_H11": 103,
+    "conservados_H16": 46,
+    "regresiones_H11": 7,
+    "reparadas_H16": 5
+  },
+  "top": {
+    "ganados_H11": 54,
+    "conservados_H16": 18,
+    "regresiones_H11": 9,
+    "reparadas_H16": 4
+  },
+  "bottom": {
+    "ganados_H11": 3,
+    "conservados_H16": 0,
+    "regresiones_H11": 12,
+    "reparadas_H16": 12
+  },
+  "right": {
+    "ganados_H11": 57,
+    "conservados_H16": 11,
+    "regresiones_H11": 73,
+    "reparadas_H16": 63
+  }
+}

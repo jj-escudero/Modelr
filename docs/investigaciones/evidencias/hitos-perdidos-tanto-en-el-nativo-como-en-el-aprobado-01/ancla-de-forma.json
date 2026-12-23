@@ -1,0 +1,90 @@
+{
+  "front": {
+    "superior": {
+      "columnas": 109,
+      "mediana_grados_foto_prediccion_opuesta": [
+        0.97,
+        1.17,
+        0.82
+      ],
+      "prediccion_supera_ambas_en_5_grados": 3,
+      "foto_supera_prediccion_en_5_grados": 5
+    },
+    "inferior": {
+      "columnas": 95,
+      "mediana_grados_foto_prediccion_opuesta": [
+        2.48,
+        2.49,
+        1.37
+      ],
+      "prediccion_supera_ambas_en_5_grados": 3,
+      "foto_supera_prediccion_en_5_grados": 4
+    }
+  },
+  "left": {
+    "superior": {
+      "columnas": 75,
+      "mediana_grados_foto_prediccion_opuesta": [
+        0.57,
+        0.57,
+        0.57
+      ],
+      "prediccion_supera_ambas_en_5_grados": 2,
+      "foto_supera_prediccion_en_5_grados": 2
+    },
+    "inferior": {
+      "columnas": 58,
+      "mediana_grados_foto_prediccion_opuesta": [
+        1.41,
+        1.41,
+        1.08
+      ],
+      "prediccion_supera_ambas_en_5_grados": 0,
+      "foto_supera_prediccion_en_5_grados": 0
+    }
+  },
+  "back": {
+    "superior": {
+      "columnas": 109,
+      "mediana_grados_foto_prediccion_opuesta": [
+        1.57,
+        1.57,
+        1.46
+      ],
+      "prediccion_supera_ambas_en_5_grados": 1,
+      "foto_supera_prediccion_en_5_grados": 2
+    },
+    "inferior": {
+      "columnas": 94,
+      "mediana_grados_foto_prediccion_opuesta": [
+        1.6,
+        1.6,
+        1.6
+      ],
+      "prediccion_supera_ambas_en_5_grados": 1,
+      "foto_supera_prediccion_en_5_grados": 1
+    }
+  },
+  "right": {
+    "superior": {
+      "columnas": 72,
+      "mediana_grados_foto_prediccion_opuesta": [
+        0.73,
+        0.94,
+        0.55
+      ],
+      "prediccion_supera_ambas_en_5_grados": 1,
+      "foto_supera_prediccion_en_5_grados": 2
+    },
+    "inferior": {
+      "columnas": 58,
+      "mediana_grados_foto_prediccion_opuesta": [
+        3.59,
+        3.68,
+        3.05
+      ],
+      "prediccion_supera_ambas_en_5_grados": 0,
+      "foto_supera_prediccion_en_5_grados": 0
+    }
+  }
+}

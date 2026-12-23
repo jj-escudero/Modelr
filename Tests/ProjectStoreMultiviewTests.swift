@@ -3,7 +3,7 @@ import AppKit
 
 @MainActor
 final class ProjectStoreMultiviewTests: XCTestCase {
-    func testOptionalPolarViewsSnapshotForAutoAndManualPaint() throws {
+    func testAutomaticPaintUsesOnlySnapshotAndManualCanAddPolarViews() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("polar-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -24,13 +24,16 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         try Data(repeating: 7, count: 64).write(to: run.mesh)
         XCTAssertNil(store.commitShapeRun(run))
 
-        // Add or swap optional views after generation without altering saved Shape.
+        let five = try store.stagePaintRun(for: p.id)
+        XCTAssertEqual(Set(five.referenceViews.keys), ["front","left","back","right","top"])
+        store.discardPaintRun(five)
+        // Add or swap polar views after generation without altering the saved Shape.
         store.setMultiviewImage(blue, view: "top", for: p.id)
         store.setMultiviewImage(blue, view: "bottom", for: p.id)
-        let auto = try store.stagePaintRun(for: p.id, sourceShapeID: run.genID)
-        XCTAssertEqual(auto.referenceViews["top"], run.extraViews["top"])
-        XCTAssertNil(auto.referenceViews["bottom"])
-        XCTAssertTrue(auto.ownedReferenceViews.isEmpty)
+        let automatic = try store.stagePaintRun(for: p.id, sourceShapeID: run.genID)
+        XCTAssertNil(automatic.referenceViews["bottom"])
+        XCTAssertEqual(automatic.referenceViews["top"], run.extraViews["top"])
+        store.discardPaintRun(automatic)
         let manual = try store.stagePaintRun(for: p.id)
         XCTAssertEqual(manual.referenceViews.count, 6)
         XCTAssertEqual(manual.ownedReferenceViews.count, 2)
@@ -59,7 +62,7 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: run.extraViews["top"]!.path))
     }
 
-    func testDenseSourceAndFourProjectionReferencesSurviveReload() throws {
+    func testDenseSourceAndSixPaintReferencesSurviveReload() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("dense-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -78,24 +81,35 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         try MeshDecimator.serialize(positions: positions, faces: Array(repeating: face, count: 101)).write(to: staged.denseMesh)
         XCTAssertNil(store.commitShapeRun(staged, originalTriangleCount: 101))
         let reload = ProjectStore(rootDir: root)
+        let four = try reload.stagePaintRun(for: p.id)
+        XCTAssertEqual(Set(four.referenceViews.keys), ["front","left","back","right"])
+        reload.discardPaintRun(four)
+        for key in ["top", "bottom"] { reload.setMultiviewImage(image, view: key, for: p.id) }
         let paint = try reload.stagePaintRun(for: p.id)
         XCTAssertEqual(paint.denseMesh, staged.denseMesh)
         XCTAssertEqual(paint.referenceViews["front"], staged.input)
         for key in ["left","back","right"] { XCTAssertEqual(paint.referenceViews[key], staged.extraViews[key]) }
         reload.setPaintDenseBake(false, for: p.id)
         reload.setPaintProjection(false, for: p.id)
-        let legacy = try reload.stagePaintRun(for: p.id)
-        XCTAssertNil(legacy.denseMesh)
-        XCTAssertTrue(legacy.referenceViews.isEmpty)
-        // The AI guide set is independent of the final projection switch.
-        reload.setPaintModel(.large,for:p.id)
-        reload.setDiffusionReferences(true,for:p.id)
-        let guided=try reload.stagePaintRun(for:p.id)
+        let required = Set(["front", "left", "back", "right", "top", "bottom"])
+        XCTAssertEqual(Set(paint.referenceViews.keys), required)
+        reload.discardPaintRun(paint)
+
+        reload.setPaintModel(.large, for: p.id)
+        reload.setDiffusionReferences(false, for: p.id) // legacy preference cannot disable conditioning on supplied PBR references
+        let guided = try reload.stagePaintRun(for: p.id)
         XCTAssertTrue(guided.settings.diffusionReferences)
         XCTAssertFalse(guided.settings.projectReferences)
-        XCTAssertEqual(Set(guided.referenceViews.keys),Set(["front","left","back","right"]))
-        reload.setPaintModel(.small,for:p.id)
-        XCTAssertFalse(try reload.stagePaintRun(for:p.id).settings.diffusionReferences)
+        XCTAssertNil(guided.denseMesh)
+        XCTAssertEqual(Set(guided.referenceViews.keys), required)
+        reload.discardPaintRun(guided)
+
+        reload.setPaintModel(.small, for: p.id)
+        let color = try reload.stagePaintRun(for: p.id)
+        XCTAssertFalse(color.settings.diffusionReferences)
+        XCTAssertTrue(color.settings.projectReferences)
+        XCTAssertEqual(Set(color.referenceViews.keys), required)
+        reload.discardPaintRun(color)
         reload.deleteGeneration(staged.genID, for: p.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.denseMesh.path))
     }

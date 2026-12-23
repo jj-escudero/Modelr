@@ -1,0 +1,82 @@
+{
+  "front_left": {
+    "front": {
+      "admisibles": 114,
+      "fallan_ambas": 40,
+      "nominadas": 35,
+      "recuperadas_en_otra": 35,
+      "direccion_invertida": 0,
+      "solo_correcta": 35,
+      "solo_invertida": 0
+    },
+    "left": {
+      "admisibles": 114,
+      "fallan_ambas": 40,
+      "nominadas": 38,
+      "recuperadas_en_otra": 35,
+      "direccion_invertida": 0,
+      "solo_correcta": 35,
+      "solo_invertida": 0
+    }
+  },
+  "front_right": {
+    "front": {
+      "admisibles": 120,
+      "fallan_ambas": 37,
+      "nominadas": 34,
+      "recuperadas_en_otra": 34,
+      "direccion_invertida": 0,
+      "solo_correcta": 34,
+      "solo_invertida": 0
+    },
+    "right": {
+      "admisibles": 120,
+      "fallan_ambas": 37,
+      "nominadas": 36,
+      "recuperadas_en_otra": 34,
+      "direccion_invertida": 0,
+      "solo_correcta": 34,
+      "solo_invertida": 0
+    }
+  },
+  "left_back": {
+    "left": {
+      "admisibles": 70,
+      "fallan_ambas": 29,
+      "nominadas": 29,
+      "recuperadas_en_otra": 29,
+      "direccion_invertida": 0,
+      "solo_correcta": 29,
+      "solo_invertida": 0
+    },
+    "back": {
+      "admisibles": 70,
+      "fallan_ambas": 29,
+      "nominadas": 29,
+      "recuperadas_en_otra": 29,
+      "direccion_invertida": 0,
+      "solo_correcta": 29,
+      "solo_invertida": 0
+    }
+  },
+  "back_right": {
+    "back": {
+      "admisibles": 71,
+      "fallan_ambas": 28,
+      "nominadas": 28,
+      "recuperadas_en_otra": 28,
+      "direccion_invertida": 0,
+      "solo_correcta": 28,
+      "solo_invertida": 0
+    },
+    "right": {
+      "admisibles": 71,
+      "fallan_ambas": 28,
+      "nominadas": 28,
+      "recuperadas_en_otra": 28,
+      "direccion_invertida": 0,
+      "solo_correcta": 28,
+      "solo_invertida": 0
+    }
+  }
+}

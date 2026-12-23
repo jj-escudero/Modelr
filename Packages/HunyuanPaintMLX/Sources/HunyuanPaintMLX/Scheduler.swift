@@ -60,13 +60,16 @@ public func uniPCSchedule(_ n: Int, numTrain: Int = 1000,
     for i in 0..<numTrain { p *= (1 - betas[i]); acp2[i] = p }
     acp2[numTrain - 1] = Float(pow(2.0, -24))
     let trainSig = (0..<numTrain).map { (((1 - acp2[$0]) / acp2[$0]).squareRoot()) }
-    // trailing timesteps: arange(numTrain, 0, -ratio).round() - 1
-    let ratio = Double(numTrain) / Double(n)
-    var ts = [Int](); var k = 0
-    while true { let val = Double(numTrain) - ratio * Double(k); if val <= 0 { break }; ts.append(Int(val.rounded()) - 1); k += 1 }
-    let clamped = ts.map { Swift.max(0, Swift.min(numTrain - 1, $0)) }
-    var sigmas = clamped.map { trainSig[$0] }; sigmas.append(0)
-    return (sigmas, clamped)
+    // Trailing sampling has n denoiser calls. A floating-point while-loop
+    // can step once past the requested endpoint (notably for n=19). At a
+    // half-integer the reference rounds to even, not away from zero (n=16).
+    precondition(n > 0 && n <= numTrain, "UniPC requires 1...numTrain inference steps")
+    let ts = (0..<n).map { k -> Int in
+        let tick = Double(numTrain) * Double(n - k) / Double(n)
+        return Int(tick.rounded(.toNearestOrEven)) - 1
+    }
+    let sigmas = ts.map { trainSig[$0] } + [0]
+    return (sigmas, ts)
 }
 
 /// UniPC multistep (v_prediction, predict_x0, bh2, order-2, trailing, lower_order_final).

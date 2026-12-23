@@ -1,0 +1,46 @@
+--- baseline
++++ trial
+@@ -351,6 +351,26 @@
+         eval(normalLat, positionLat, refLat, dinoHS)
+         if isCancelled() { return nil }
+ 
++        // Lab only: spatially guide albedo v-prediction on well-inside foreground.
++        // Never feed an RGB target into the metallic/roughness channel.
++        let order=["front","left","back","right","top","bottom"]
++        let paths=diffusionReferencePaths.merging(["front":imagePath]) { _,new in new }
++        var rgbGuides=[MLXArray](), maskGuides=[MLXArray]()
++        for (i,key) in order.enumerated() {
++            guard let path=paths[key], let bounds=controlRenderer.projectedBounds(elevs[i],azims[i],res),
++                  let aligned=ImageX.alignedReference(path,size:res,bounds:bounds,silhouette:controlRenderer.silhouette(elevs[i],azims[i],size:256))
++            else {throw NSError(domain:"FidelityTrialRequiresSixGuides",code:1)}
++            let raw=controlRenderer.silhouette(elevs[i],azims[i],size:res)
++            let mask=aligned.mask * MLXArray(raw).asType(.float32).reshaped([res,res,1])
++            // RGB outside the mesh is grey in the native decoder's training frame.
++            rgbGuides.append(aligned.rgb*mask + (1-mask)*0.5)
++            let pooled=mean(mask.reshaped([h,8,h,8,1]),axes:[1,3])
++            let eroded=minimum(pooled,minimum(minimum(roll(pooled,shift:1,axis:0),roll(pooled,shift:-1,axis:0)),
++                                             minimum(roll(pooled,shift:1,axis:1),roll(pooled,shift:-1,axis:1))))
++            maskGuides.append(clip((eroded-0.8)*5,min:0,max:1))
++        }
++        let spatialTarget=enc(rgbGuides), guideMask=stacked(maskGuides)
++        eval(spatialTarget,guideMask)
+         let (sig, ts) = uniPCSchedule(steps)
+         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)
+         MLXRandom.seed(seed)
+@@ -363,7 +383,15 @@
+             let tArr = MLXArray(Array(repeating: Float(t), count: nb))
+             let vc = wrap.predict(latents, tArr, normalLat: normalLat, positionLat: positionLat, ced: ced, dino: dinoTok, rope: rope, mvaScale: 1, refScale: 1)
+             let vu = wrap.predict(latents, tArr, normalLat: normalLat, positionLat: positionLat, ced: nil, dino: dinoZero, rope: rope, mvaScale: 1, refScale: 0)
+-            latents = sched.step(vu + guidance * (vc - vu), t, latents); eval(latents)
++            let velocity=vu+guidance*(vc-vu)
++            let a=1 / sqrtf(1+sig[i]*sig[i]), noise=max(a*sig[i],0.001)
++            let predicted=a*latents[0,0]-noise*velocity[0,0]
++            // Intervene during layout and detail formation, release the last step.
++            let fraction=Float(i)/Float(max(1,steps-1))
++            let strength:Float=(fraction>=0.2 && fraction<=0.9) ? 0.38 : 0
++            let correction=strength*guideMask*clip(predicted-spatialTarget,min:-1.6,max:1.6)/noise
++            let guided=stacked([velocity[0,0]+correction,velocity[0,1]]).expandedDimensions(axis:0)
++            latents=sched.step(guided,t,latents);eval(latents)
+             onProgress?("Painting (\(i+1)/\(ts.count))", 0.15 + 0.6 * Float(i + 1) / Float(ts.count))
+             if let onViews, i % 3 == 2 || i == ts.count - 1 {
+                 let prev = clip((vae.decode(latents[0, 0] / sf) + 1) / 2, min: 0, max: 1)   // albedo [N,H,W,3]

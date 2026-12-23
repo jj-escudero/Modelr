@@ -1,0 +1,80 @@
+{
+  "left_back_32": {
+    "pixeles_en_fila": 18,
+    "con_algun_veto": 0,
+    "votos_vetados_por_foto_y_fila": {
+      "1105": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "1138": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "left_back_64": {
+    "pixeles_en_fila": 20,
+    "con_algun_veto": 0,
+    "votos_vetados_por_foto_y_fila": {
+      "4516": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "4387": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "4452": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "4581": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "left_top_32": {
+    "pixeles_en_fila": 9,
+    "con_algun_veto": 0,
+    "votos_vetados_por_foto_y_fila": {
+      "1105": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "left_top_64": {
+    "pixeles_en_fila": 13,
+    "con_algun_veto": 0,
+    "votos_vetados_por_foto_y_fila": {
+      "4387": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "4452": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

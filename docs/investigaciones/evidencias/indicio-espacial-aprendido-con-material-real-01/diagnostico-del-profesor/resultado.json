@@ -1,0 +1,62 @@
+{
+  "centauro": {
+    "foto": {
+      "n": 48048,
+      "coincidir_direccion_y_amplitud": 0.3418040293040293,
+      "cosMed": 0.8083628416061401,
+      "error": 0.06274354457855225
+    },
+    "render-nativo": {
+      "n": 48048,
+      "coincidir_direccion_y_amplitud": 0.8230103230103231,
+      "cosMed": 0.9920474290847778,
+      "error": 0.024273453280329704
+    },
+    "render-alterno": {
+      "n": 48048,
+      "coincidir_direccion_y_amplitud": 0.8426781551781551,
+      "cosMed": 0.9922322034835815,
+      "error": 0.023954924196004868
+    }
+  },
+  "moto": {
+    "foto": {
+      "n": 32892,
+      "coincidir_direccion_y_amplitud": 0.13030524139608415,
+      "cosMed": 0.0584799125790596,
+      "error": 0.07927510142326355
+    },
+    "render-nativo": {
+      "n": 32892,
+      "coincidir_direccion_y_amplitud": 0.3585674328104098,
+      "cosMed": 0.9973145723342896,
+      "error": 0.040668439120054245
+    },
+    "render-alterno": {
+      "n": 32892,
+      "coincidir_direccion_y_amplitud": 0.37997081357168916,
+      "cosMed": 0.9974090456962585,
+      "error": 0.03913509100675583
+    }
+  },
+  "tortuga": {
+    "foto": {
+      "n": 46873,
+      "coincidir_direccion_y_amplitud": 0.17660486847438825,
+      "cosMed": 0.13269425928592682,
+      "error": 0.07066098600625992
+    },
+    "render-nativo": {
+      "n": 46873,
+      "coincidir_direccion_y_amplitud": 0.807842467945299,
+      "cosMed": 0.9896512627601624,
+      "error": 0.028050675988197327
+    },
+    "render-alterno": {
+      "n": 46873,
+      "coincidir_direccion_y_amplitud": 0.803447613764854,
+      "cosMed": 0.9886870980262756,
+      "error": 0.028094954788684845
+    }
+  }
+}

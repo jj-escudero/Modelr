@@ -1,0 +1,212 @@
+{
+  "front_left": {
+    "n": [
+      177,
+      2645
+    ],
+    "positivos_en_ambas": [
+      131,
+      145
+    ],
+    "falsos_en_alguna": [
+      18,
+      16
+    ]
+  },
+  "front_back": {
+    "n": [
+      0,
+      0
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      0,
+      0
+    ]
+  },
+  "front_right": {
+    "n": [
+      136,
+      2616
+    ],
+    "positivos_en_ambas": [
+      111,
+      113
+    ],
+    "falsos_en_alguna": [
+      14,
+      10
+    ]
+  },
+  "front_top": {
+    "n": [
+      0,
+      3380
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      15,
+      15
+    ]
+  },
+  "front_bottom": {
+    "n": [
+      0,
+      1
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      0,
+      0
+    ]
+  },
+  "left_back": {
+    "n": [
+      123,
+      2157
+    ],
+    "positivos_en_ambas": [
+      81,
+      89
+    ],
+    "falsos_en_alguna": [
+      94,
+      78
+    ]
+  },
+  "left_right": {
+    "n": [
+      0,
+      0
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      0,
+      0
+    ]
+  },
+  "left_top": {
+    "n": [
+      49,
+      3422
+    ],
+    "positivos_en_ambas": [
+      45,
+      46
+    ],
+    "falsos_en_alguna": [
+      39,
+      24
+    ]
+  },
+  "left_bottom": {
+    "n": [
+      7,
+      72
+    ],
+    "positivos_en_ambas": [
+      7,
+      7
+    ],
+    "falsos_en_alguna": [
+      10,
+      6
+    ]
+  },
+  "back_right": {
+    "n": [
+      73,
+      1614
+    ],
+    "positivos_en_ambas": [
+      56,
+      50
+    ],
+    "falsos_en_alguna": [
+      64,
+      75
+    ]
+  },
+  "back_top": {
+    "n": [
+      2,
+      3128
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      6,
+      4
+    ]
+  },
+  "back_bottom": {
+    "n": [
+      2,
+      498
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      63,
+      61
+    ]
+  },
+  "right_top": {
+    "n": [
+      32,
+      3951
+    ],
+    "positivos_en_ambas": [
+      32,
+      32
+    ],
+    "falsos_en_alguna": [
+      25,
+      19
+    ]
+  },
+  "right_bottom": {
+    "n": [
+      15,
+      79
+    ],
+    "positivos_en_ambas": [
+      15,
+      15
+    ],
+    "falsos_en_alguna": [
+      4,
+      3
+    ]
+  },
+  "top_bottom": {
+    "n": [
+      0,
+      0
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      0,
+      0
+    ]
+  }
+}

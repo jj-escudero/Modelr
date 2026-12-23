@@ -1,0 +1,356 @@
+{
+  "front_left": {
+    "sin_naranja": {
+      "n": 2455,
+      "ambas_correctas": {
+        "mejor": 2405,
+        "nativo": 2404,
+        "por-camara": 2404,
+        "fuente-acromatica": 2405,
+        "contradiccion": 2405
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          1,
+          1
+        ],
+        "por-camara": [
+          1,
+          1
+        ],
+        "fuente-acromatica": [
+          2,
+          0
+        ],
+        "contradiccion": [
+          2,
+          0
+        ]
+      }
+    }
+  },
+  "front_right": {
+    "naranja": {
+      "n": 2540,
+      "ambas_correctas": {
+        "mejor": 2455,
+        "nativo": 2437,
+        "por-camara": 2377,
+        "fuente-acromatica": 2353,
+        "contradiccion": 2417
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          41,
+          22
+        ],
+        "por-camara": [
+          32,
+          86
+        ],
+        "fuente-acromatica": [
+          30,
+          110
+        ],
+        "contradiccion": [
+          37,
+          44
+        ]
+      }
+    },
+    "sin_naranja": {
+      "n": 5741,
+      "ambas_correctas": {
+        "mejor": 5671,
+        "nativo": 5564,
+        "por-camara": 5572,
+        "fuente-acromatica": 5556,
+        "contradiccion": 5557
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          19,
+          123
+        ],
+        "por-camara": [
+          21,
+          115
+        ],
+        "fuente-acromatica": [
+          24,
+          131
+        ],
+        "contradiccion": [
+          23,
+          130
+        ]
+      }
+    }
+  },
+  "front_top": {
+    "naranja": {
+      "n": 3090,
+      "ambas_correctas": {
+        "mejor": 3090,
+        "nativo": 3090,
+        "por-camara": 3090,
+        "fuente-acromatica": 3090,
+        "contradiccion": 3090
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          0
+        ],
+        "por-camara": [
+          0,
+          0
+        ],
+        "fuente-acromatica": [
+          0,
+          0
+        ],
+        "contradiccion": [
+          0,
+          0
+        ]
+      }
+    },
+    "sin_naranja": {
+      "n": 3723,
+      "ambas_correctas": {
+        "mejor": 3723,
+        "nativo": 3723,
+        "por-camara": 3723,
+        "fuente-acromatica": 3723,
+        "contradiccion": 3723
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          0
+        ],
+        "por-camara": [
+          0,
+          0
+        ],
+        "fuente-acromatica": [
+          0,
+          0
+        ],
+        "contradiccion": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "left_back": {
+    "sin_naranja": {
+      "n": 4825,
+      "ambas_correctas": {
+        "mejor": 4825,
+        "nativo": 4529,
+        "por-camara": 4422,
+        "fuente-acromatica": 4671,
+        "contradiccion": 4701
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          296
+        ],
+        "por-camara": [
+          0,
+          403
+        ],
+        "fuente-acromatica": [
+          0,
+          154
+        ],
+        "contradiccion": [
+          0,
+          124
+        ]
+      }
+    }
+  },
+  "left_top": {
+    "sin_naranja": {
+      "n": 3537,
+      "ambas_correctas": {
+        "mejor": 3537,
+        "nativo": 3537,
+        "por-camara": 3451,
+        "fuente-acromatica": 3537,
+        "contradiccion": 3537
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          0
+        ],
+        "por-camara": [
+          0,
+          86
+        ],
+        "fuente-acromatica": [
+          0,
+          0
+        ],
+        "contradiccion": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "back_right": {
+    "sin_naranja": {
+      "n": 2931,
+      "ambas_correctas": {
+        "mejor": 2914,
+        "nativo": 2757,
+        "por-camara": 2621,
+        "fuente-acromatica": 2849,
+        "contradiccion": 2803
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          6,
+          159
+        ],
+        "por-camara": [
+          0,
+          295
+        ],
+        "fuente-acromatica": [
+          12,
+          74
+        ],
+        "contradiccion": [
+          9,
+          115
+        ]
+      }
+    }
+  },
+  "back_top": {
+    "naranja": {
+      "n": 2059,
+      "ambas_correctas": {
+        "mejor": 2059,
+        "nativo": 2059,
+        "por-camara": 2059,
+        "fuente-acromatica": 2059,
+        "contradiccion": 2059
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          0
+        ],
+        "por-camara": [
+          0,
+          0
+        ],
+        "fuente-acromatica": [
+          0,
+          0
+        ],
+        "contradiccion": [
+          0,
+          0
+        ]
+      }
+    },
+    "sin_naranja": {
+      "n": 1741,
+      "ambas_correctas": {
+        "mejor": 1531,
+        "nativo": 1519,
+        "por-camara": 1494,
+        "fuente-acromatica": 1526,
+        "contradiccion": 1552
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          171,
+          37
+        ],
+        "por-camara": [
+          182,
+          61
+        ],
+        "fuente-acromatica": [
+          187,
+          36
+        ],
+        "contradiccion": [
+          182,
+          30
+        ]
+      }
+    }
+  },
+  "back_bottom": {
+    "sin_naranja": {
+      "n": 2,
+      "ambas_correctas": {
+        "mejor": 0,
+        "nativo": 0,
+        "por-camara": 0,
+        "fuente-acromatica": 0,
+        "contradiccion": 0
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          0
+        ],
+        "por-camara": [
+          0,
+          0
+        ],
+        "fuente-acromatica": [
+          0,
+          0
+        ],
+        "contradiccion": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "right_top": {
+    "sin_naranja": {
+      "n": 4317,
+      "ambas_correctas": {
+        "mejor": 4317,
+        "nativo": 4317,
+        "por-camara": 4317,
+        "fuente-acromatica": 4317,
+        "contradiccion": 4317
+      },
+      "gana_y_pierde_vs_aprobado": {
+        "nativo": [
+          0,
+          0
+        ],
+        "por-camara": [
+          0,
+          0
+        ],
+        "fuente-acromatica": [
+          0,
+          0
+        ],
+        "contradiccion": [
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

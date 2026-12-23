@@ -1,0 +1,30 @@
+--- baseline
++++ trial
+@@ -129,7 +129,26 @@
+         if xattn.mode.contains("w") { xattn.conditionEmbed[layerName] = normH.reshaped([b, n * l, c]) }
+         if xattn.mode.contains("r"), useRa, let cond = xattn.conditionEmbed[layerName] {
+             let refNorm0 = split(normH.reshaped([b, nPbr, n * l, c]), parts: nPbr, axis: 1)[0].reshaped([b, n * l, c])
+-            let ra = refAttn(refNorm0, cond, w, p, heads: heads, dimHead: dimHead, scale: scale, plan:xattn.surfaceReferencePlan)
++            // Legacy directional and registered sparse attention are distinct A/Bs.
++            precondition(xattn.surfaceReferencePlan == nil, "Do not combine directional and registered reference plans")
++            let side = Int(Double(l).squareRoot())
++            let extra = (side >= 16 && side % 2 == 0 && side*side == l) ? l/4 : l
++            let ra: MLXArray
++            if n == 6 && cond.dim(1) == l + 5*extra {
++                // Canonical generated and guide order: front, left, back, right, top, bottom.
++                // Keep DINO, inter-view attention and the existing per-guide pooling unchanged.
++                var outputs = [MLXArray]()
++                for i in 0..<n {
++                    let start = i == 0 ? 0 : l + (i-1)*extra
++                    let count = i == 0 ? l : extra
++                    let query = refNorm0[0..., i*l..<(i+1)*l, 0...]
++                    let guide = cond[0..., start..<start+count, 0...]
++                    outputs.append(refAttn(query, guide, w, p, heads:heads, dimHead:dimHead, scale:scale))
++                }
++                ra = concatenated(outputs,axis:2)
++            } else {
++                ra = refAttn(refNorm0, cond, w, p, heads:heads, dimHead:dimHead, scale:scale)
++            }
+             h = xattn.refScale * ra.reshaped([b, nPbr, n, l, c]).reshaped([Bt, l, c]) + h
+         }
+         if n > 1, useMa {

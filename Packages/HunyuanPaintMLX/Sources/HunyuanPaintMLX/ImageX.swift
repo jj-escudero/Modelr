@@ -159,6 +159,36 @@ public enum ImageX {
         else { return nil }
         let dataLen = CFDataGetLength(data)
 
+        // A one-component indexed image stores palette addresses, NOT luma.
+        // ImageIO ordinarily expands PNG tRNS to RGBA and sub-byte opaque
+        // indices to bytes. Also handle a provider retaining packed indices.
+        if let space = cg.colorSpace, space.model == .indexed {
+            guard alphaInfo == .none, let baseSpace = space.baseColorSpace,
+                  let table = space.colorTable, [1, 2, 4, 8].contains(bpc),
+                  bpp == bpc, w > 0, h > 0,
+                  (w * bpc + 7) / 8 <= bytesPerRow, bytesPerRow <= dataLen / h
+            else { return nil }
+            let channels = baseSpace.numberOfComponents
+            guard (baseSpace.model == .rgb && channels == 3) ||
+                  (baseSpace.model == .monochrome && channels == 1),
+                  !table.isEmpty, table.count.isMultiple(of: channels) else { return nil }
+            var rgba = [Float](repeating: 1, count: h * w * 4)
+            let mask = (1 << bpc) - 1
+            for y in 0..<h {
+                let row = base.advanced(by: y * bytesPerRow)
+                for x in 0..<w {
+                    let bit = x * bpc
+                    let index = (Int(row[bit / 8]) >> (8 - bpc - bit % 8)) & mask
+                    let src = index * channels, dst = 4 * (y * w + x)
+                    guard src + channels <= table.count else { return nil }
+                    for c in 0..<3 {
+                        rgba[dst + c] = Float(table[src + (channels == 1 ? 0 : c)]) / 255
+                    }
+                }
+            }
+            return Decoded(rgba: rgba, width: w, height: h, hasAlpha: false)
+        }
+
         // We support 8- and 16-bit-per-component integer formats. Floats are uncommon for PNG.
         let isFloat = bitmapInfo.contains(.floatComponents)
         let bytesPerComponent = bpc / 8
@@ -276,6 +306,16 @@ public enum ImageX {
                                  bounds: (minX: Float, maxX: Float, minY: Float, maxY: Float),
                                  silhouette: [UInt8]? = nil)
         -> (rgb: MLXArray, mask: MLXArray)? {
+        alignedReference(path, size: size, bounds: bounds, silhouette: silhouette, associatedAlpha: false)
+    }
+
+    /// Optical-control experiment. Keep old registrations reproducible; when
+    /// requested, interpolate premultiplied samples and return straight RGB.
+    /// In particular, colour below zero alpha cannot enter a covered tap.
+    static func alignedReference(_ path: String, size: Int,
+                                 bounds: (minX: Float, maxX: Float, minY: Float, maxY: Float),
+                                 silhouette: [UInt8]?, associatedAlpha: Bool)
+        -> (rgb: MLXArray, mask: MLXArray)? {
         guard let dec = decodeStraightRGBA(path), dec.width > 1, dec.height > 1 else { return nil }
         var x0 = dec.width, y0 = dec.height, x1 = -1, y1 = -1
         var transparent = false
@@ -332,10 +372,62 @@ public enum ImageX {
         let xf = gridX.reshaped([-1])
         let yf = broadcast(ys.reshaped([size, 1]), to: [size, size]).reshaped([-1])
         let valid = (xf .>= 0) .&& (xf .<= Float(dec.width - 1)) .&& (yf .>= 0) .&& (yf .<= Float(dec.height - 1))
-        let rgba = MeshRender.bilinear(source, clip(yf, min: 0, max: Float(dec.height - 1)),
+        let a = source[0..., 0..., 3..<4]
+        let filteredSource = associatedAlpha ? concatenated([source[0..., 0..., 0..<3] * a, a], axis: 2) : source
+        let rgba = MeshRender.bilinear(filteredSource, clip(yf, min: 0, max: Float(dec.height - 1)),
                                       clip(xf, min: 0, max: Float(dec.width - 1))).reshaped([size, size, 4])
         let mask = rgba[0..., 0..., 3..<4] * valid.reshaped([size, size, 1]).asType(.float32)
-        return (rgba[0..., 0..., 0..<3], mask)
+        let colour = rgba[0..., 0..., 0..<3]
+        if associatedAlpha {
+            let alpha = rgba[0..., 0..., 3..<4]
+            return (MLX.where(alpha .> 0, colour / maximum(alpha, Float.leastNormalMagnitude), zeros(colour.shape)), mask)
+        }
+        return (colour, mask)
+    }
+
+    /// Optional checkpoint processor for a square 512px registered review
+    /// photograph. Composite on white before filtering (PIL RGB), resize to
+    /// 256 and take the central 224 pixels. Quantize each PIL RGB filter pass.
+    /// Reproduce the upstream raw-photo path (Pillow: resize RGBA to 512,
+    /// paste over white, then hand the RGB photograph to both encoders).
+    /// Filtering straight transparent color introduces dark fringes. RGBA is
+    /// therefore premultiplied for the 8-bit, two-pass resize. This is separate
+    /// from the legacy prepRGB path and must not process texture/normal maps.
+    static func checkpointPhoto512(_ path:String) -> MLXArray {
+        guard let d=decodeStraightRGBA(path) else{return zeros([512,512,3])}
+        func byte(_ f:Float)->Int {Int((min(1,max(0,f))*255).rounded())}
+        func quant(_ f:Float)->Float {Float(byte(f))/255}
+        let resized: [Float], isResize=d.width != 512 || d.height != 512
+        if isResize {
+            var a=d.rgba
+            if d.hasAlpha {
+                for off in stride(from:0,to:a.count,by:4) {
+                    let alpha=byte(a[off+3])
+                    for j in 0..<3 {a[off+j]=Float((byte(a[off+j])*alpha+127)/255)/255}
+                }
+            }
+            let (rows,h,w)=resampleAxis(a,srcH:d.height,srcW:d.width,channels:4,dstSize:512,horizontal:true)
+            let (both,_,_)=resampleAxis(rows.map(quant),srcH:h,srcW:w,channels:4,dstSize:512,horizontal:false)
+            resized=both
+        } else {resized=d.rgba}
+        var rgb=[Float](repeating:0,count:512*512*3)
+        for i in 0..<512*512 {
+            let alpha=d.hasAlpha ? byte(resized[i*4+3]) : 255
+            for j in 0..<3 {
+                var value=byte(resized[i*4+j])
+                if isResize && d.hasAlpha && alpha>0 && alpha<255 {value=min(255,255*value/alpha)}
+                rgb[i*3+j]=Float((value*alpha+255*(255-alpha)+127)/255)/255
+            }
+        }
+        return MLXArray(rgb,[512,512,3])
+    }
+
+    static func checkpointDinoRGB(_ path: String, fromRawPhoto:Bool = false) -> MLXArray {
+        func eight(_ v: Float) -> Float { (min(1,max(0,v))*255).rounded()/255 }
+        let src = fromRawPhoto ? checkpointPhoto512(path).asArray(Float.self) : prepRGBFlat(path,512).map(eight)
+        let (rows,h,w) = resampleAxis(src,srcH:512,srcW:512,channels:3,dstSize:256,horizontal:true)
+        let (dst,_,_) = resampleAxis(rows.map(eight),srcH:h,srcW:w,channels:3,dstSize:256,horizontal:false)
+        return MLXArray(dst.map(eight),[256,256,3])[16..<240,16..<240,0...]
     }
 
     /// Core of `prepRGB`: returns flat `size*size*3` Float in [0,1].

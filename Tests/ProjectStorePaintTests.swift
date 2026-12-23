@@ -28,12 +28,20 @@ final class ProjectStorePaintTests: XCTestCase {
 
     // MARK: - helpers
 
+    private let sixViews: Set<String> = ["front", "left", "back", "right", "top", "bottom"]
+
+    private func addViews(_ views: [String], from image: URL, for id: Project.ID) {
+        for view in views { store.setMultiviewImage(fromURL: image, view: view, for: id) }
+    }
+
     /// A committed shape generation the paint run can texture, plus the project id.
     private func makeShape() throws -> Project.ID {
         let p = store.newProject()
         let img = root.appendingPathComponent("in.png")
         try Self.tinyPNG.write(to: img)
         store.setImage(fromURL: img, for: p.id)
+        store.setShapeModel(.multiview, for: p.id)
+        addViews(["left", "back", "right", "top", "bottom"], from: img, for: p.id)
         XCTAssertNotNil(store.imageURL(for: store.project(p.id)!), "input image should process")
 
         let staged = try store.stageShapeRun(for: p.id)
@@ -91,14 +99,27 @@ final class ProjectStorePaintTests: XCTestCase {
         let image = root.appendingPathComponent("import-reference.png")
         try Self.tinyPNG.write(to: image)
         store.setImage(fromURL: image, for: p.id)
+        XCTAssertThrowsError(try store.stagePaintRun(for: p.id), "front alone must not start imported Paint")
+        addViews(["left", "back", "top"], from: image, for: p.id)
+        XCTAssertThrowsError(try store.stagePaintRun(for: p.id)) { error in
+            guard case ProjectStore.StagingError.missingPaintViews(let views) = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+            XCTAssertEqual(views, ["right"])  // a polar view cannot replace a cardinal
+        }
+        addViews(["right"], from: image, for: p.id)
+        addViews(["bottom"], from: image, for: p.id)
         let first = try store.stagePaintRun(for: p.id)
         XCTAssertNotNil(first.preservedUV)
         XCTAssertNil(first.triangleLimit)
-        XCTAssertEqual(Set(first.referenceViews.keys), ["front"])
+        XCTAssertEqual(Set(first.referenceViews.keys), sixViews)
+        XCTAssertEqual(first.ownedReferenceViews.count, 5)
         XCTAssertTrue(first.source.isImported)
         XCTAssertEqual(first.source.triangleCountRaw, 1)
         let firstInput = first.image
-        store.setMultiviewImage(fromURL: image, view: "top", for: p.id)
+        let firstTop = try XCTUnwrap(first.referenceViews["top"])
+        store.clearMultiviewImage("top", for: p.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstTop.path))
         // A real binary tmesh fixture, preserving the original face count.
         let original = try Data(contentsOf: first.shapeMesh)
         var painted = original.prefix(8 + 3*24)
@@ -115,8 +136,15 @@ final class ProjectStorePaintTests: XCTestCase {
         let reloaded = ProjectStore(rootDir: root)
         XCTAssertTrue(reloaded.project(p.id)!.isImportedMesh)
         XCTAssertTrue(reloaded.project(p.id)!.importedHasUV)
+        // A bottom-only polar snapshot must stay bottom, never be relabelled top.
+        reloaded.clearMultiviewImage("top", for: p.id)
+        let five = try reloaded.stagePaintRun(for: p.id)
+        XCTAssertEqual(Set(five.referenceViews.keys), sixViews.subtracting(["top"]))
+        reloaded.discardPaintRun(five)
+        reloaded.setMultiviewImage(fromURL: image, view: "top", for: p.id)
         let next = try reloaded.stagePaintRun(for: p.id)
-        XCTAssertEqual(Set(next.referenceViews.keys), ["front","top"])
+        XCTAssertEqual(Set(next.referenceViews.keys), sixViews)
+        XCTAssertNotEqual(next.referenceViews["top"], firstTop)
         XCTAssertNotEqual(next.image, firstInput)
         XCTAssertEqual(next.source.id, first.source.id)
         reloaded.discardPaintRun(next)
@@ -130,6 +158,8 @@ final class ProjectStorePaintTests: XCTestCase {
         let img = root.appendingPathComponent("auto.png")
         try Self.tinyPNG.write(to: img)
         store.setImage(fromURL: img, for: p.id)
+        store.setShapeModel(.multiview, for: p.id)
+        addViews(["left", "back", "right"], from: img, for: p.id)
         store.setTriangleLimit(100, for: p.id)
         store.setAutoPaint(true, for: p.id)
         store.setPaintModel(.small, for: p.id)
@@ -137,6 +167,7 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertEqual(staged.settings.triangleLimit, 100)
         XCTAssertEqual(staged.autoPaintSettings?.model, .small)
         store.setAutoPaint(false, for: p.id)
+        addViews(["top", "bottom"], from: img, for: p.id)   // auto must not acquire later guides
         store.setPaintModel(.large, for: p.id)
         store.setTriangleLimit(500, for: p.id)
 
@@ -153,6 +184,31 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertEqual(paint.settings.model, .small)
         XCTAssertEqual(paint.source.id, staged.genID)
         XCTAssertEqual(paint.image, staged.input)
+        XCTAssertEqual(Set(paint.referenceViews.keys), sixViews.subtracting(["top", "bottom"]))
+        XCTAssertTrue(paint.ownedReferenceViews.isEmpty)
+        for (key, snapshot) in staged.extraViews { XCTAssertEqual(paint.referenceViews[key], snapshot) }
+    }
+
+    func testManualPaintCanCompleteSingleViewShapeWithoutChangingItsHistory() throws {
+        let p = store.newProject()
+        let img = root.appendingPathComponent("single.png")
+        try Self.tinyPNG.write(to: img)
+        store.setShapeModel(.small, for: p.id)
+        store.setImage(fromURL: img, for: p.id)
+        let shape = try store.stageShapeRun(for: p.id)
+        XCTAssertTrue(shape.extraViews.isEmpty)
+        try Data(repeating: 7, count: 64).write(to: shape.mesh)
+        XCTAssertNil(store.commitShapeRun(shape))
+
+        XCTAssertThrowsError(try store.stagePaintRun(for: p.id))
+        addViews(["left", "back", "right", "top", "bottom"], from: img, for: p.id)
+        let paint = try store.stagePaintRun(for: p.id)
+        XCTAssertEqual(paint.referenceViews["front"], shape.input)
+        XCTAssertEqual(Set(paint.referenceViews.keys), sixViews)
+        XCTAssertEqual(paint.ownedReferenceViews.count, 5)
+        let savedShape = try XCTUnwrap(store.project(p.id)?.currentGeneration)
+        XCTAssertTrue(savedShape.multiViewImagesRaw?.isEmpty ?? true)
+        store.discardPaintRun(paint)
     }
 
     func testShapeCommitRejectsMeshAboveLimit() throws {

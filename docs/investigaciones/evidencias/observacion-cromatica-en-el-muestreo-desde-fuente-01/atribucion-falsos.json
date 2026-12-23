@@ -1,0 +1,41 @@
+{
+  "orco": {
+    "nuevas_lecturas_falsas": 54,
+    "salen_de_lecturas_falsas": 191,
+    "solo_un_extremo": 18,
+    "dos_extremos": 36,
+    "ya_habia_falso_en_aprobado": 1,
+    "nueva_ambas_corregidas_sin_taper": 0,
+    "lecturas_no_marca": 8262,
+    "lecturas_con_ambos_pesos_uno": 2749,
+    "nuevas_con_ambos_a_mitad": 0,
+    "neutro_era_oscuro": 1,
+    "solo_uno_recibe_cambio_real": 18
+  },
+  "robot": {
+    "nuevas_lecturas_falsas": 1373,
+    "salen_de_lecturas_falsas": 725,
+    "solo_un_extremo": 607,
+    "dos_extremos": 766,
+    "ya_habia_falso_en_aprobado": 57,
+    "nueva_ambas_corregidas_sin_taper": 0,
+    "lecturas_no_marca": 47126,
+    "lecturas_con_ambos_pesos_uno": 15916,
+    "nuevas_con_ambos_a_mitad": 0,
+    "neutro_era_oscuro": 58,
+    "solo_uno_recibe_cambio_real": 607
+  },
+  "traje": {
+    "nuevas_lecturas_falsas": 9,
+    "salen_de_lecturas_falsas": 159,
+    "solo_un_extremo": 5,
+    "dos_extremos": 4,
+    "ya_habia_falso_en_aprobado": 1,
+    "nueva_ambas_corregidas_sin_taper": 0,
+    "lecturas_no_marca": 3280,
+    "lecturas_con_ambos_pesos_uno": 952,
+    "nuevas_con_ambos_a_mitad": 0,
+    "neutro_era_oscuro": 8,
+    "solo_uno_recibe_cambio_real": 5
+  }
+}

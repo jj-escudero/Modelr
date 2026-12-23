@@ -13,6 +13,7 @@ import HunyuanPaintMLX
 ///   MODELR_UI_SMOKE=1            enable
 ///   MODELR_SMOKE_OUT=<dir>       artifacts (screenshots + exported GLB); required
 ///   MODELR_SMOKE_MODEL=small|large   shape+paint pair (default small)
+///   MODELR_SMOKE_PAINT_REFS=<folder>  left.png, back.png, right.png, top.png, bottom.png
 ///   MODELR_SMOKE_IMAGE=<png>     demo image to import (required unless download mode)
 ///   MODELR_SMOKE_IMPORT=<root>   folder holding <root>/{shape-small,…} weight
 ///                                bundles; onboarding is completed by importing
@@ -207,12 +208,22 @@ enum SmokeRunner {
         guard let imagePath = env["MODELR_SMOKE_IMAGE"], !imagePath.isEmpty else {
             throw fail("MODELR_SMOKE_IMAGE is required")
         }
+        guard let refs = env["MODELR_SMOKE_PAINT_REFS"] else {
+            throw fail("Set MODELR_SMOKE_PAINT_REFS to the five matching non-frontal reference PNGs")
+        }
+        let views = ["left", "back", "right", "top", "bottom"].map { key in
+            (key, URL(fileURLWithPath: refs, isDirectory: true).appendingPathComponent(key + ".png"))
+        }
+        guard views.allSatisfy({ FileManager.default.isReadableFile(atPath: $0.1.path) }) else {
+            throw fail("Missing left.png, back.png, right.png, top.png or bottom.png in MODELR_SMOKE_PAINT_REFS")
+        }
         let store = runtime.store
         let project = store.newProject()
         store.rename(project.id, to: "Smoke \(modelChoice)")
         store.setShapeModel(shapeModel, for: project.id)
         store.setPaintModel(paintModel, for: project.id)
         store.setImage(fromURL: URL(fileURLWithPath: imagePath), for: project.id)
+        for (key, url) in views { store.setMultiviewImage(fromURL: url, view: key, for: project.id) }
         if let importError = store.importErrors[project.id] {
             throw fail("image import failed: \(importError)")
         }
@@ -283,6 +294,9 @@ enum SmokeRunner {
         }
         let dest = outDir.appendingPathComponent("modelr-\(modelChoice)-painted.glb")
         switch content {
+        case .pbrNormalMesh(let mesh, let albedo, let mr, let normal):
+            try MeshExporter.export(meshURL: mesh, texture: albedo, metallicRoughness: mr,
+                                    normalPNG: normal.data, format: .glb, to: dest)
         case .pbrMesh(let mesh, let albedo, let mr):
             try MeshExporter.export(meshURL: mesh, texture: albedo, metallicRoughness: mr,
                                     format: .glb, to: dest)

@@ -1,0 +1,38 @@
+--- spatial
++++ spatial-partial
+@@ -355,11 +355,17 @@
+         // Never feed an RGB target into the metallic/roughness channel.
+         let order=["front","left","back","right","top","bottom"]
+         let paths=diffusionReferencePaths.merging(["front":imagePath]) { _,new in new }
+-        var rgbGuides=[MLXArray](), maskGuides=[MLXArray]()
++        var rgbGuides=[MLXArray](), maskGuides=[MLXArray](), slots=[Int:Int]()
+         for (i,key) in order.enumerated() {
+-            guard let path=paths[key], let bounds=controlRenderer.projectedBounds(elevs[i],azims[i],res),
++            guard let path=paths[key] else {
++                // Missing guide: no image encoded, no correction for this view.
++                maskGuides.append(MLXArray.zeros([h,h,1]))
++                continue
++            }
++            guard let bounds=controlRenderer.projectedBounds(elevs[i],azims[i],res),
+                   let aligned=ImageX.alignedReference(path,size:res,bounds:bounds,silhouette:controlRenderer.silhouette(elevs[i],azims[i],size:256))
+-            else {throw NSError(domain:"FidelityTrialRequiresSixGuides",code:1)}
++            else {throw NSError(domain:"FidelityTrialInvalidRegisteredGuide",code:1)}
++            slots[i]=rgbGuides.count
+             let raw=controlRenderer.silhouette(elevs[i],azims[i],size:res)
+             let mask=aligned.mask * MLXArray(raw).asType(.float32).reshaped([res,res,1])
+             // RGB outside the mesh is grey in the native decoder's training frame.
+@@ -369,7 +375,13 @@
+                                              minimum(roll(pooled,shift:1,axis:1),roll(pooled,shift:-1,axis:1))))
+             maskGuides.append(clip((eroded-0.8)*5,min:0,max:1))
+         }
+-        let spatialTarget=enc(rgbGuides), guideMask=stacked(maskGuides)
++        guard !rgbGuides.isEmpty else {throw NSError(domain:"FidelityTrialNoRegisteredGuide",code:1)}
++        let encodedGuides=enc(rgbGuides)
++        let spatialTarget = rgbGuides.count == N ? encodedGuides : stacked((0..<N).map { i in
++            if let slot=slots[i] {return encodedGuides[slot]}
++            return MLXArray.zeros(like: encodedGuides[0])
++        })
++        let guideMask=stacked(maskGuides)
+         eval(spatialTarget,guideMask)
+         let (sig, ts) = uniPCSchedule(steps)
+         let sched = UniPCScheduler(sigmas: sig, timesteps: ts)

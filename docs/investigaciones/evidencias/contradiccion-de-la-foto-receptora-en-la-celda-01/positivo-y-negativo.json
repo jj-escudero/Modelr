@@ -1,0 +1,35 @@
+{
+  "frente: baja naranja real": {
+    "observaciones": 25,
+    "pixeles": 10,
+    "p95_delta_RGB_frente_control": 9.649999618530273,
+    "caja": [
+      172,
+      173,
+      260,
+      241
+    ]
+  },
+  "derecha: baja naranja real": {
+    "observaciones": 7,
+    "pixeles": 4,
+    "p95_delta_RGB_frente_control": 7.0333333015441895,
+    "caja": [
+      212,
+      170,
+      300,
+      238
+    ]
+  },
+  "izq.: baja naranja falso": {
+    "observaciones": 86,
+    "pixeles": 16,
+    "p95_delta_RGB_frente_control": 35.166664123535156,
+    "caja": [
+      233,
+      -6,
+      321,
+      62
+    ]
+  }
+}

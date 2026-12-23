@@ -1,0 +1,76 @@
+{
+  "columnas": [
+    "n",
+    "mejor",
+    "nativo",
+    "ventana"
+  ],
+  "total": [
+    100,
+    5,
+    4,
+    2
+  ],
+  "por_par": {
+    "front_left": [
+      42,
+      5,
+      4,
+      2
+    ],
+    "front_right": [
+      28,
+      0,
+      0,
+      0
+    ],
+    "left_back": [
+      24,
+      0,
+      0,
+      0
+    ],
+    "left_top": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "left_bottom": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "back_right": [
+      6,
+      0,
+      0,
+      0
+    ],
+    "back_top": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "back_bottom": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "right_top": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "right_bottom": [
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}

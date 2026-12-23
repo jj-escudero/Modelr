@@ -1,12 +1,14 @@
 import SwiftUI
 import SceneKit
 import ImageIO
+import Metal
 
 /// What the viewer is showing right now.
 enum ViewerContent: Equatable {
     case mesh(URL)                    // binary .mesh (preview or final shape)
     case texturedMesh(URL, URL)       // .tmesh (with UVs) + texture image
     case pbrMesh(URL, albedo: URL, metallicRoughness: URL)  // .tmesh + albedo + MR (G=rough, B=metal)
+    case pbrNormalMesh(URL, albedo: URL, metallicRoughness: URL, normal: TangentNormalPNG)
     case points(URL)                  // a streaming near-surface point cloud (.bin float32 xyz)
 }
 
@@ -113,12 +115,14 @@ struct MeshViewer: NSViewRepresentable {
 
     // MARK: - loading
 
-    private static func load(_ content: ViewerContent) -> (node: SCNNode, center: SCNVector3, radius: CGFloat)? {
+    static func load(_ content: ViewerContent) -> (node: SCNNode, center: SCNVector3, radius: CGFloat)? {
         switch content {
         case .mesh(let url):                      return loadMesh(url)
         case .texturedMesh(let mesh, let tex):    return loadTexturedMesh(mesh, texture: tex)
         case .pbrMesh(let mesh, let albedo, let mr):
             return loadTexturedMesh(mesh, texture: albedo, metallicRoughness: mr)
+        case .pbrNormalMesh(let mesh, let albedo, let mr, let normal):
+            return loadTexturedMesh(mesh, texture: albedo, metallicRoughness: mr, normal: normal)
         case .points(let url):                    return loadPoints(url)
         }
     }
@@ -128,7 +132,7 @@ struct MeshViewer: NSViewRepresentable {
     /// to physically-based lighting: albedo → diffuse, and the MR map is split into
     /// its glTF channels — G → roughness, B → metalness — as grayscale images.
     private static func loadTexturedMesh(_ url: URL, texture: URL,
-                                         metallicRoughness: URL? = nil) -> (SCNNode, SCNVector3, CGFloat)? {
+                                         metallicRoughness: URL? = nil, normal: TangentNormalPNG? = nil) -> (SCNNode, SCNVector3, CGFloat)? {
         guard let data = try? Data(contentsOf: url), data.count >= 8 else { return nil }
         let n = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: Int32.self) })
         let m = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) })
@@ -166,6 +170,10 @@ struct MeshViewer: NSViewRepresentable {
             material.lightingModel = .physicallyBased
             if let rough = channelImage(mr, channel: 1) { material.roughness.contents = rough }
             if let metal = channelImage(mr, channel: 2) { material.metalness.contents = metal }
+            if let normal, let device = MTLCreateSystemDefaultDevice(), let tex = normal.texture(device: device) {
+                material.normal.contents = tex
+                material.normal.wrapS = .repeat; material.normal.wrapT = .repeat
+            }
             for prop in [material.roughness, material.metalness] {
                 prop.wrapS = .repeat; prop.wrapT = .repeat
             }
@@ -304,5 +312,69 @@ struct MeshViewer: NSViewRepresentable {
         cameraNode.look(at: center)
         camera.zNear = max(distance * 0.01, 0.001)
         camera.zFar = distance * 10 + 100
+    }
+}
+
+/// Explicit tangent-space +Y map for TEXCOORD_0. Hold the selected PNG bytes so
+/// preview/export cannot diverge if the external file changes. Opt-in only.
+struct TangentNormalPNG: Equatable {
+    let data: Data
+
+    init?(_ bytes: Data) {
+        guard Self.image(bytes) != nil else { return nil }
+        data = bytes
+    }
+
+    private static func image(_ bytes: Data) -> CGImage? {
+        // Only opaque RGB PNGs. Never reinterpret grayscale/alpha/ICC colors as XYZ.
+        let header = [UInt8](bytes.prefix(26))
+        guard header.count == 26, Array(header.prefix(8)) == [137,80,78,71,13,10,26,10],
+              header[12..<16].elementsEqual([73,72,68,82]), [8,16].contains(header[24]), header[25] == 2,
+              let source = CGImageSourceCreateWithData(bytes as CFData,nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              let props = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= 4096, h <= 4096,
+              let im = CGImageSourceCreateImageAtIndex(source,0,nil), im.colorSpace?.model == .rgb,
+              im.width == w, im.height == h, im.bitsPerComponent == Int(header[24]) else { return nil }
+        let order = im.bitmapInfo.intersection(.byteOrderMask)
+        if im.bitsPerComponent == 16 {
+            guard im.bitsPerPixel == 48, im.alphaInfo == .none,
+                  order == .byteOrder16Little || order == .byteOrder16Big else { return nil }
+        } else {
+            guard (im.bitsPerPixel == 24 && im.alphaInfo == .none) ||
+                  (im.bitsPerPixel == 32 && im.alphaInfo == .noneSkipLast &&
+                   (order == CGBitmapInfo(rawValue:0) || order == .byteOrder32Big)) else { return nil }
+        }
+        return im
+    }
+
+    /// Bypass NSImage/display transforms: these are vectors, not sRGB colors.
+    /// ImageIO rows already match the viewer's UV convention; do not flip V.
+    func texture(device: MTLDevice) -> MTLTexture? {
+        guard let im = Self.image(data), let provider = im.dataProvider?.data,
+              let src = CFDataGetBytePtr(provider) else { return nil }
+        let w = im.width, h = im.height, row = im.bytesPerRow, stride = im.bitsPerPixel/8
+        guard row >= w*stride, CFDataGetLength(provider) >= h*row else { return nil }
+        let eightBit = im.bitsPerComponent == 8
+        let little = im.bitmapInfo.intersection(.byteOrderMask) == .byteOrder16Little
+        var rgba = [UInt16](repeating: Float16(1).bitPattern, count:w*h*4)
+        for y in 0..<h { for x in 0..<w {
+            let from = y*row+x*stride, to = 4*(y*w+x)
+            for c in 0..<3 {
+                if eightBit {
+                    rgba[to+c] = Float16(Float(src[from+c])/255).bitPattern
+                } else {
+                    let i = from+2*c, a = UInt16(src[i]), b = UInt16(src[i+1])
+                    rgba[to+c] = Float16(Float(little ? a | b<<8 : a<<8 | b)/65535).bitPattern
+                }
+            }
+        }}
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba16Float, width:w, height:h, mipmapped:true)
+        guard let tex = device.makeTexture(descriptor:desc), let cmd = device.makeCommandQueue()?.makeCommandBuffer(),
+              let blit = cmd.makeBlitCommandEncoder() else { return nil }
+        rgba.withUnsafeBytes { tex.replace(region:MTLRegionMake2D(0,0,w,h),mipmapLevel:0,withBytes:$0.baseAddress!,bytesPerRow:w*8) }
+        blit.generateMipmaps(for:tex); blit.endEncoding(); cmd.commit(); cmd.waitUntilCompleted()
+        return cmd.status == .completed ? tex : nil
     }
 }

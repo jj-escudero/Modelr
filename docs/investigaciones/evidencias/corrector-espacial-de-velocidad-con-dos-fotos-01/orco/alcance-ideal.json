@@ -1,0 +1,56 @@
+{
+  "front_left": {
+    "positivas": 234,
+    "fallaba": 104,
+    "alcanzable_si_perfecta_solo_donde_actua": 1,
+    "al_menos_una_medicion_fallida_alcanzable": 98,
+    "cobertura_alguna_en_fallos": 103,
+    "mejoras": 1,
+    "retrocesos": 0
+  },
+  "front_back": {
+    "positivas": 0,
+    "fallaba": 0,
+    "alcanzable_si_perfecta_solo_donde_actua": 0,
+    "al_menos_una_medicion_fallida_alcanzable": 0,
+    "cobertura_alguna_en_fallos": 0,
+    "mejoras": 0,
+    "retrocesos": 0
+  },
+  "front_right": {
+    "positivas": 220,
+    "fallaba": 112,
+    "alcanzable_si_perfecta_solo_donde_actua": 9,
+    "al_menos_una_medicion_fallida_alcanzable": 102,
+    "cobertura_alguna_en_fallos": 109,
+    "mejoras": 0,
+    "retrocesos": 0
+  },
+  "left_back": {
+    "positivas": 145,
+    "fallaba": 78,
+    "alcanzable_si_perfecta_solo_donde_actua": 78,
+    "al_menos_una_medicion_fallida_alcanzable": 78,
+    "cobertura_alguna_en_fallos": 78,
+    "mejoras": 4,
+    "retrocesos": 0
+  },
+  "left_right": {
+    "positivas": 0,
+    "fallaba": 0,
+    "alcanzable_si_perfecta_solo_donde_actua": 0,
+    "al_menos_una_medicion_fallida_alcanzable": 0,
+    "cobertura_alguna_en_fallos": 0,
+    "mejoras": 0,
+    "retrocesos": 0
+  },
+  "back_right": {
+    "positivas": 154,
+    "fallaba": 89,
+    "alcanzable_si_perfecta_solo_donde_actua": 89,
+    "al_menos_una_medicion_fallida_alcanzable": 89,
+    "cobertura_alguna_en_fallos": 89,
+    "mejoras": 3,
+    "retrocesos": 0
+  }
+}

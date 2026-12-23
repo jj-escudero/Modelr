@@ -1,0 +1,60 @@
+{
+  "right": {
+    "rectangulo": {
+      "n": 5602,
+      "deltaRGB_p50_95_99": [
+        0.33,
+        1.0,
+        1.67
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.0606,
+        0.05984,
+        0.05926
+      ]
+    },
+    "celdas_con_contraste_fotografico_H18": {
+      "n": 762,
+      "deltaRGB_p50_95_99": [
+        0.33,
+        1.0,
+        1.67
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.09117,
+        0.09397,
+        0.09449
+      ]
+    }
+  },
+  "left": {
+    "rectangulo": {
+      "n": 4860,
+      "deltaRGB_p50_95_99": [
+        0.67,
+        3.67,
+        7.0
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.04985,
+        0.04688,
+        0.04664
+      ]
+    }
+  },
+  "front": {
+    "rectangulo": {
+      "n": 6322,
+      "deltaRGB_p50_95_99": [
+        0.33,
+        1.0,
+        2.0
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.07464,
+        0.0742,
+        0.07394
+      ]
+    }
+  }
+}

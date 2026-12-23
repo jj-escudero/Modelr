@@ -1,0 +1,53 @@
+{
+  "vistas": {
+    "front": {
+      "endpoints": 1236,
+      "rgb_registration_p50_95_99": [
+        0.241,
+        0.407,
+        0.469
+      ]
+    },
+    "left": {
+      "endpoints": 1355,
+      "rgb_registration_p50_95_99": [
+        0.238,
+        0.404,
+        0.456
+      ]
+    },
+    "back": {
+      "endpoints": 1330,
+      "rgb_registration_p50_95_99": [
+        0.24,
+        0.402,
+        0.456
+      ]
+    },
+    "right": {
+      "endpoints": 1211,
+      "rgb_registration_p50_95_99": [
+        0.241,
+        0.392,
+        0.459
+      ]
+    }
+  },
+  "tests_n_original_nativo": {
+    "perdidas": [
+      15,
+      15,
+      8
+    ],
+    "conservadas": [
+      92,
+      92,
+      91
+    ],
+    "ausencia": [
+      1640,
+      0,
+      7
+    ]
+  }
+}

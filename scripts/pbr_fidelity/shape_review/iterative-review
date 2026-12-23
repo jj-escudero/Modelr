@@ -1,0 +1,3 @@
+#!/bin/bash
+set -eu
+exec "${PBR_PYTHON:-$HOME/Library/Application Support/Modelr-Multiview/pbr-runtime/bin/python3}" -B "$(dirname "$0")/iterative_review.py" "$@"

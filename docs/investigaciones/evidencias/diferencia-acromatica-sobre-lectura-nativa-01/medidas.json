@@ -1,0 +1,283 @@
+{
+  "sources": {
+    "best": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/banco-neutro-y-valor-01/traje-6/experimental.glb",
+    "geometryBest": {
+      "NORMAL": [
+        "6748a56436b5fa61c4fd8934e6557b7895058130ca70332126add8ed1e6b9f19",
+        "VEC3",
+        2813,
+        0,
+        5126
+      ],
+      "TEXCOORD_0": [
+        "9101bae237c99cd156572a578cb4f292811ba1d886acdee731c455c9b3218176",
+        "VEC2",
+        2813,
+        0,
+        5126
+      ],
+      "POSITION": [
+        "f90479570e6933a08952dad23c5d71424a29612f8558e8c0115c3354aea6623b",
+        "VEC3",
+        2813,
+        0,
+        5126
+      ],
+      "INDEX": [
+        "1e5d241359207eeab5dcaa174375810b2745c688fcc4bb227d965cb700d9b508",
+        "SCALAR",
+        10497,
+        0,
+        5125
+      ]
+    },
+    "geometryParent": {
+      "NORMAL": [
+        "7cdd20fad53b9cf39bde49e283eed2d33fb1d7feb3bb27c2c30d45b34ef9b915",
+        "VEC3",
+        2813,
+        0,
+        5126
+      ],
+      "TEXCOORD_0": [
+        "9101bae237c99cd156572a578cb4f292811ba1d886acdee731c455c9b3218176",
+        "VEC2",
+        2813,
+        0,
+        5126
+      ],
+      "POSITION": [
+        "f90479570e6933a08952dad23c5d71424a29612f8558e8c0115c3354aea6623b",
+        "VEC3",
+        2813,
+        0,
+        5126
+      ],
+      "INDEX": [
+        "1e5d241359207eeab5dcaa174375810b2745c688fcc4bb227d965cb700d9b508",
+        "SCALAR",
+        10497,
+        0,
+        5125
+      ]
+    }
+  },
+  "vistas": {
+    "front": {
+      "n": 32635,
+      "best_control_fit": [
+        {
+          "true_pix": 3742,
+          "model_pix": 4609,
+          "same_px_iou": 0.6645,
+          "off_gt3": 321,
+          "miss_gt3": 129
+        },
+        {
+          "true_pix": 3742,
+          "model_pix": 4458,
+          "same_px_iou": 0.6762,
+          "off_gt3": 263,
+          "miss_gt3": 121
+        },
+        {
+          "true_pix": 3742,
+          "model_pix": 4440,
+          "same_px_iou": 0.6736,
+          "off_gt3": 266,
+          "miss_gt3": 127
+        }
+      ],
+      "delta_albedo_p50_p95_p99": [
+        0.67,
+        4.0,
+        9.33
+      ],
+      "delta_MR_p50_p95_p99": [
+        0.0,
+        2.0,
+        5.0
+      ]
+    },
+    "left": {
+      "n": 20420,
+      "best_control_fit": [
+        {
+          "true_pix": 147,
+          "model_pix": 82,
+          "same_px_iou": 0.0133,
+          "off_gt3": 59,
+          "miss_gt3": 132
+        },
+        {
+          "true_pix": 147,
+          "model_pix": 101,
+          "same_px_iou": 0.004,
+          "off_gt3": 81,
+          "miss_gt3": 131
+        },
+        {
+          "true_pix": 147,
+          "model_pix": 72,
+          "same_px_iou": 0.0046,
+          "off_gt3": 53,
+          "miss_gt3": 131
+        }
+      ],
+      "delta_albedo_p50_p95_p99": [
+        1.0,
+        10.0,
+        27.27
+      ],
+      "delta_MR_p50_p95_p99": [
+        0.5,
+        3.0,
+        8.5
+      ]
+    },
+    "back": {
+      "n": 32850,
+      "best_control_fit": [
+        {
+          "true_pix": 1122,
+          "model_pix": 2017,
+          "same_px_iou": 0.5563,
+          "off_gt3": 481,
+          "miss_gt3": 0
+        },
+        {
+          "true_pix": 1122,
+          "model_pix": 2039,
+          "same_px_iou": 0.5503,
+          "off_gt3": 505,
+          "miss_gt3": 0
+        },
+        {
+          "true_pix": 1122,
+          "model_pix": 1920,
+          "same_px_iou": 0.5844,
+          "off_gt3": 392,
+          "miss_gt3": 0
+        }
+      ],
+      "delta_albedo_p50_p95_p99": [
+        1.0,
+        6.0,
+        14.0
+      ],
+      "delta_MR_p50_p95_p99": [
+        0.0,
+        2.0,
+        4.5
+      ]
+    },
+    "right": {
+      "n": 20613,
+      "best_control_fit": [
+        {
+          "true_pix": 1640,
+          "model_pix": 846,
+          "same_px_iou": 0.3273,
+          "off_gt3": 108,
+          "miss_gt3": 578
+        },
+        {
+          "true_pix": 1640,
+          "model_pix": 897,
+          "same_px_iou": 0.3473,
+          "off_gt3": 125,
+          "miss_gt3": 602
+        },
+        {
+          "true_pix": 1640,
+          "model_pix": 836,
+          "same_px_iou": 0.353,
+          "off_gt3": 72,
+          "miss_gt3": 608
+        }
+      ],
+      "delta_albedo_p50_p95_p99": [
+        1.0,
+        10.67,
+        28.63
+      ],
+      "delta_MR_p50_p95_p99": [
+        0.5,
+        3.5,
+        8.44
+      ]
+    },
+    "top": {
+      "n": 13830,
+      "best_control_fit": [
+        {
+          "true_pix": 1688,
+          "model_pix": 2205,
+          "same_px_iou": 0.7592,
+          "off_gt3": 216,
+          "miss_gt3": 0
+        },
+        {
+          "true_pix": 1688,
+          "model_pix": 2291,
+          "same_px_iou": 0.7368,
+          "off_gt3": 244,
+          "miss_gt3": 0
+        },
+        {
+          "true_pix": 1688,
+          "model_pix": 2286,
+          "same_px_iou": 0.7331,
+          "off_gt3": 258,
+          "miss_gt3": 0
+        }
+      ],
+      "delta_albedo_p50_p95_p99": [
+        1.0,
+        6.33,
+        14.33
+      ],
+      "delta_MR_p50_p95_p99": [
+        0.5,
+        4.0,
+        7.5
+      ]
+    },
+    "bottom": {
+      "n": 11210,
+      "best_control_fit": [
+        {
+          "true_pix": 140,
+          "model_pix": 96,
+          "same_px_iou": 0.2967,
+          "off_gt3": 30,
+          "miss_gt3": 76
+        },
+        {
+          "true_pix": 140,
+          "model_pix": 88,
+          "same_px_iou": 0.3256,
+          "off_gt3": 14,
+          "miss_gt3": 76
+        },
+        {
+          "true_pix": 140,
+          "model_pix": 79,
+          "same_px_iou": 0.3273,
+          "off_gt3": 10,
+          "miss_gt3": 76
+        }
+      ],
+      "delta_albedo_p50_p95_p99": [
+        0.0,
+        1.0,
+        10.67
+      ],
+      "delta_MR_p50_p95_p99": [
+        0.0,
+        1.5,
+        4.0
+      ]
+    }
+  }
+}

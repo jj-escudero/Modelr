@@ -1,0 +1,106 @@
+{
+  "front_left": {
+    "front": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 0,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    },
+    "left": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 0,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    }
+  },
+  "front_right": {
+    "front": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 0,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    },
+    "right": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 0,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    }
+  },
+  "left_back": {
+    "left": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 6,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    },
+    "back": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 6,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    }
+  },
+  "back_right": {
+    "back": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 4,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    },
+    "right": {
+      "bloques16_con_nominacion": 0,
+      "bloques16_con_acierto": 0,
+      "bloques16_con_inverso": 0,
+      "admisibles": 4,
+      "fallan_ambas": 0,
+      "nominadas": 0,
+      "recuperadas_en_otra": 0,
+      "direccion_invertida": 0,
+      "solo_correcta": 0,
+      "solo_invertida": 0
+    }
+  }
+}

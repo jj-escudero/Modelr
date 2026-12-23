@@ -1,0 +1,30 @@
+{
+  "front": {
+    "32": {
+      "total": 17,
+      "no_activa": 17,
+      "dos_vistas_color": 0,
+      "dos_vistas_gris": 0
+    },
+    "64": {
+      "total": 17,
+      "no_activa": 17,
+      "dos_vistas_color": 0,
+      "dos_vistas_gris": 0
+    }
+  },
+  "right": {
+    "32": {
+      "total": 16,
+      "no_activa": 1,
+      "dos_vistas_color": 0,
+      "dos_vistas_gris": 15
+    },
+    "64": {
+      "total": 16,
+      "no_activa": 16,
+      "dos_vistas_color": 0,
+      "dos_vistas_gris": 0
+    }
+  }
+}

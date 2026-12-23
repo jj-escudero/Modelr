@@ -9,6 +9,9 @@ struct ProjectDetailView: View {
     @Environment(AppRuntime.self) private var runtime
     @Environment(ProjectStore.self) private var store
     let project: Project
+    // Preview/export attachment only: selecting a map never mutates a saved generation.
+    @State private var normalAttachments: [URL: TangentNormalPNG] = [:]
+    @State private var showPaintInputs = false
     @State private var objectLoading = false
     @State private var showSettings = false
     @State private var showHistory = false
@@ -83,7 +86,13 @@ struct ProjectDetailView: View {
             if project.isImportedMesh || project.shapeModel == .multiview {
                 multiviewPane
             } else {
-                singleImagePane
+                VStack(spacing: 0) {
+                    Picker("Input images", selection: $showPaintInputs) {
+                        Text("Shape input").tag(false)
+                        Text("Paint references (6)").tag(true)
+                    }.pickerStyle(.segmented).padding(6)
+                    if showPaintInputs { multiviewPane } else { singleImagePane }
+                }
             }
         }
     }
@@ -93,13 +102,26 @@ struct ProjectDetailView: View {
             HStack {
                 Text(project.isImportedMesh ? "Texture references" : "Multiview references").font(.headline)
                 Spacer()
-                Text(project.isImportedMesh ? "Front required · others optional" : "4 required · 2 optional for Paint").font(.caption).foregroundStyle(.secondary)
+                Text(project.isImportedMesh ? "Paint: 4 required" : (project.shapeModel == .multiview ? "Shape: 4 · Paint: 4–6" : "Shape: front · Paint: 4–6")).font(.caption).foregroundStyle(.secondary)
             }.padding(.horizontal, 18).padding(.top, 14)
-            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { multiviewSlot("Front", key: "front"); multiviewSlot("Left", key: "left") }
-                GridRow { multiviewSlot("Back", key: "back"); multiviewSlot("Right", key: "right") }
-                GridRow { multiviewSlot("Top · optional", key: "top"); multiviewSlot("Bottom · optional", key: "bottom") }
+            let missing = store.missingPaintViews(for: project, newShape: project.autoPaint)
+            if !missing.isEmpty {
+                Text("Missing for Paint: " + missing.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
             }
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { multiviewSlot("Front", key: "front"); multiviewSlot("Object’s left", key: "left") }
+                GridRow { multiviewSlot("Back", key: "back"); multiviewSlot("Object’s right", key: "right") }
+                GridRow { multiviewSlot("Top (optional)", key: "top"); multiviewSlot("Bottom (optional)", key: "bottom") }
+            }
+        }
+    }
+
+    private func referenceHelp(for key: String) -> String {
+        switch key {
+        case "left": return "Photograph the object’s left side. Facing its front, move the camera to your right."
+        case "right": return "Photograph the object’s right side. Facing its front, move the camera to your left."
+        case "top", "bottom": return "Optional Paint reference; orthographic view; front toward the bottom edge."
+        default: return project.isImportedMesh ? "Required texture reference" : "Required for geometry and texture"
         }
     }
 
@@ -111,10 +133,10 @@ struct ProjectDetailView: View {
                 if (["top", "bottom"].contains(key) || (project.isImportedMesh && key != "front")), store.multiviewURL(key, for: project) != nil {
                     Button { store.clearMultiviewImage(key, for: project.id) } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }.buttonStyle(.borderless).help("Remove optional view")
+                    }.buttonStyle(.borderless).help("Remove working reference")
                 }
             }.padding(.horizontal, 10)
-            .help(["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh ? "Texture reference (front required)" : "Required for geometry and texture"))
+            .help(referenceHelp(for: key))
             ImageDropView(imageURL: key == "front" ? store.imageURL(for: project) : store.multiviewURL(key, for: project),
                           reloadKey: store.inputVersion(project.id), compact: true) { dropped in
                 if key == "front" {
@@ -203,7 +225,11 @@ struct ProjectDetailView: View {
     /// The interactive textured mesh — only when a paint version is selected.
     private var texturedContent: ViewerContent? {
         guard project.currentGeneration?.kind == .paint else { return nil }
-        return store.currentViewerContent(for: project)
+        let content = store.currentViewerContent(for: project)
+        if case .pbrMesh(let mesh, let albedo, let mr) = content, let normal = normalAttachments[mesh] {
+            return .pbrNormalMesh(mesh, albedo: albedo, metallicRoughness: mr, normal: normal)
+        }
+        return content
     }
 
     /// The textured mesh + maps to export from the paint viewport (nil while painting).
@@ -211,6 +237,7 @@ struct ProjectDetailView: View {
     private var paintExportSource: (mesh: URL, texture: URL, mr: URL?)? {
         guard !paintJob.isRunning else { return nil }
         switch texturedContent {
+        case .pbrNormalMesh(let mesh, let albedo, let mr, _)?: return (mesh, albedo, mr)
         case .pbrMesh(let mesh, let albedo, let mr)?: return (mesh, albedo, mr)
         case .texturedMesh(let mesh, let tex)?:       return (mesh, tex, nil)
         default:                                      return nil
@@ -443,10 +470,11 @@ struct ProjectDetailView: View {
         } else {
             // Gated until a shape mesh exists; the island carries the reason tooltip
             // (macOS hides help tags on disabled controls).
+            let missing = store.missingPaintViews(for: project)
             actionPill("Paint", "paintbrush.fill", fill: paintPink) { runtime.requestPaint(project.id) }
-                .disabled(!hasShapeMesh || shapeJob.isRunning || (project.isImportedMesh && store.imageURL(for: project) == nil))
-                .opacity(hasShapeMesh && !shapeJob.isRunning && (!project.isImportedMesh || store.imageURL(for: project) != nil) ? 1 : 0.45)
-                .help(hasShapeMesh ? "Generate a texture" : "")
+                .disabled(!hasShapeMesh || shapeJob.isRunning || !missing.isEmpty)
+                .opacity(hasShapeMesh && !shapeJob.isRunning && missing.isEmpty ? 1 : 0.45)
+                .help(missing.isEmpty ? "Generate a texture" : "Add Paint references: " + missing.joined(separator: ", "))
         }
     }
 
@@ -529,6 +557,13 @@ struct ProjectDetailView: View {
                     }
                     Spacer()
                     Menu {
+                        if metallicRoughness != nil {
+                            Button("Attach tangent normal PNG…") { chooseNormal(for: meshURL) }
+                            if normalAttachments[meshURL] != nil {
+                                Button("Remove preview normal") { normalAttachments.removeValue(forKey: meshURL) }
+                            }
+                            Divider()
+                        }
                         ForEach(MeshExportFormat.allCases) { fmt in
                             Button {
                                 startExport(meshURL: meshURL, texture: texture,
@@ -557,8 +592,26 @@ struct ProjectDetailView: View {
         }
     }
 
+    private func chooseNormal(for meshURL: URL) {
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.png]
+        picker.message = "Optional +Y tangent-space RGB PNG (8/16 bit, up to 4096 × 4096), aligned to this mesh’s UVs. Preview and GLB export only; history is unchanged."
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let bytes = try? Data(contentsOf: url), let normal = TangentNormalPNG(bytes) {
+            normalAttachments[meshURL] = normal
+        } else {
+            let alert = NSAlert()
+            alert.messageText = "Unsupported normal map"
+            alert.informativeText = "Use an opaque RGB PNG, 8 or 16 bits per component. The current material has not changed."
+            alert.runModal()
+        }
+    }
+
     private func startExport(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil,
                              format: MeshExportFormat) {
+        let normalPNG = metallicRoughness == nil ? nil : normalAttachments[meshURL]?.data
         let panel = NSSavePanel()
         let safe = project.name
             .replacingOccurrences(of: "/", with: "-")
@@ -574,7 +627,7 @@ struct ProjectDetailView: View {
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try MeshExporter.export(meshURL: meshURL, texture: texture,
-                                            metallicRoughness: metallicRoughness,
+                                            metallicRoughness: metallicRoughness, normalPNG: normalPNG,
                                             format: format, to: dest)
                     DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
                 } catch {

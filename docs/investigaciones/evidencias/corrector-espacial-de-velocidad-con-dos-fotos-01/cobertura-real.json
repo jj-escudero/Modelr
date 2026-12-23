@@ -1,0 +1,56 @@
+{
+  "orco": {
+    "hebilla": {
+      "vista": "front",
+      "pixeles_zona": 6322,
+      "celdas_que_tocan": 0,
+      "cubierta": 0
+    },
+    "perfil": {
+      "vista": "right",
+      "pixeles_zona": 5602,
+      "celdas_que_tocan": 12,
+      "cubierta": 762
+    },
+    "colmillo": {
+      "vista": "left",
+      "pixeles_zona": 4860,
+      "celdas_que_tocan": 0,
+      "cubierta": 0
+    }
+  },
+  "robot": {
+    "emblema": {
+      "vista": "front",
+      "pixeles_zona": 1714,
+      "celdas_que_tocan": 0,
+      "cubierta": 0
+    },
+    "pecho opuesto": {
+      "vista": "back",
+      "pixeles_zona": 28454,
+      "celdas_que_tocan": 8,
+      "cubierta": 384
+    },
+    "suelas": {
+      "vista": "bottom",
+      "pixeles_zona": 36029,
+      "celdas_que_tocan": 6,
+      "cubierta": 384
+    }
+  },
+  "traje": {
+    "franja": {
+      "vista": "right",
+      "pixeles_zona": 3885,
+      "celdas_que_tocan": 10,
+      "cubierta": 576
+    },
+    "casco": {
+      "vista": "left",
+      "pixeles_zona": 2323,
+      "celdas_que_tocan": 0,
+      "cubierta": 0
+    }
+  }
+}

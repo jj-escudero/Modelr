@@ -1,0 +1,336 @@
+{
+  "orden": [
+    "aprobado",
+    "nativo_hoja",
+    "nativo_bake0",
+    "nativo_padre",
+    "nativo_resultado"
+  ],
+  "archivos": {
+    "/Users/efecto_doppler/Desktop/PBR - modelos experimentales/Robot/02 - Robot - relieve de las suelas.glb": "75859620f073ae0e298cba72a3633a4b1563f10cbd10a29d7a695395435ce488",
+    "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/robot-revisor-semantico-01/paint/parent/checkpoint.glb": "ec38090831194a37f9090e03e0784e39f99c28b9dd517a05a814de3ad9b53340",
+    "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/robot-revisor-semantico-01/paint/result/result.glb": "208d4856774a5654092cba786e9e4b9926fb3f065f267bbda1219afa4d983ee1"
+  },
+  "pares": {
+    "front_left": {
+      "n": [
+        2645,
+        177
+      ],
+      "bien_en_dos": [
+        80,
+        74,
+        80,
+        80,
+        80
+      ],
+      "falso_en_una": [
+        238,
+        373,
+        240,
+        238,
+        238
+      ]
+    },
+    "front_back": {
+      "n": [
+        0,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "front_right": {
+      "n": [
+        2616,
+        136
+      ],
+      "bien_en_dos": [
+        72,
+        65,
+        72,
+        72,
+        72
+      ],
+      "falso_en_una": [
+        205,
+        325,
+        205,
+        205,
+        205
+      ]
+    },
+    "front_top": {
+      "n": [
+        3380,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "front_bottom": {
+      "n": [
+        1,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "left_back": {
+      "n": [
+        2157,
+        123
+      ],
+      "bien_en_dos": [
+        67,
+        61,
+        67,
+        67,
+        67
+      ],
+      "falso_en_una": [
+        63,
+        110,
+        63,
+        63,
+        63
+      ]
+    },
+    "left_right": {
+      "n": [
+        0,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "left_top": {
+      "n": [
+        3422,
+        49
+      ],
+      "bien_en_dos": [
+        47,
+        45,
+        47,
+        47,
+        47
+      ],
+      "falso_en_una": [
+        7,
+        17,
+        7,
+        7,
+        7
+      ]
+    },
+    "left_bottom": {
+      "n": [
+        72,
+        7
+      ],
+      "bien_en_dos": [
+        7,
+        1,
+        7,
+        7,
+        7
+      ],
+      "falso_en_una": [
+        22,
+        33,
+        22,
+        22,
+        22
+      ]
+    },
+    "back_right": {
+      "n": [
+        1614,
+        73
+      ],
+      "bien_en_dos": [
+        44,
+        43,
+        44,
+        44,
+        44
+      ],
+      "falso_en_una": [
+        31,
+        59,
+        31,
+        31,
+        31
+      ]
+    },
+    "back_top": {
+      "n": [
+        3128,
+        2
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        4,
+        0,
+        0,
+        0
+      ]
+    },
+    "back_bottom": {
+      "n": [
+        498,
+        2
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        34,
+        113,
+        34,
+        34,
+        34
+      ]
+    },
+    "right_top": {
+      "n": [
+        3951,
+        32
+      ],
+      "bien_en_dos": [
+        32,
+        32,
+        32,
+        32,
+        32
+      ],
+      "falso_en_una": [
+        3,
+        15,
+        3,
+        3,
+        3
+      ]
+    },
+    "right_bottom": {
+      "n": [
+        79,
+        15
+      ],
+      "bien_en_dos": [
+        15,
+        0,
+        15,
+        15,
+        15
+      ],
+      "falso_en_una": [
+        27,
+        44,
+        27,
+        27,
+        27
+      ]
+    },
+    "top_bottom": {
+      "n": [
+        0,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "totales": {
+    "n": [
+      23563,
+      616
+    ],
+    "bien_en_dos": [
+      364,
+      321,
+      364,
+      364,
+      364
+    ],
+    "falso_en_una": [
+      630,
+      1093,
+      632,
+      630,
+      630
+    ]
+  }
+}

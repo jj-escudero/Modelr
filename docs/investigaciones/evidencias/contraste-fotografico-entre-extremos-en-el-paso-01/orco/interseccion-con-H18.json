@@ -1,0 +1,56 @@
+{
+  "front_left": {
+    "ganadas_por_las_dos": 1,
+    "solo_H18": 0,
+    "solo_H19": 0,
+    "apr_y_no_tratadas": 0,
+    "no_apr_y_ambas_si": 3,
+    "falsos_nuevos_H19": 1,
+    "falsos_retirados_H19": 4
+  },
+  "front_back": {
+    "ganadas_por_las_dos": 0,
+    "solo_H18": 0,
+    "solo_H19": 0,
+    "apr_y_no_tratadas": 0,
+    "no_apr_y_ambas_si": 0,
+    "falsos_nuevos_H19": 0,
+    "falsos_retirados_H19": 0
+  },
+  "front_right": {
+    "ganadas_por_las_dos": 0,
+    "solo_H18": 0,
+    "solo_H19": 1,
+    "apr_y_no_tratadas": 10,
+    "no_apr_y_ambas_si": 1,
+    "falsos_nuevos_H19": 0,
+    "falsos_retirados_H19": 1
+  },
+  "left_back": {
+    "ganadas_por_las_dos": 4,
+    "solo_H18": 0,
+    "solo_H19": 0,
+    "apr_y_no_tratadas": 0,
+    "no_apr_y_ambas_si": 0,
+    "falsos_nuevos_H19": 0,
+    "falsos_retirados_H19": 0
+  },
+  "left_right": {
+    "ganadas_por_las_dos": 0,
+    "solo_H18": 0,
+    "solo_H19": 0,
+    "apr_y_no_tratadas": 0,
+    "no_apr_y_ambas_si": 0,
+    "falsos_nuevos_H19": 0,
+    "falsos_retirados_H19": 0
+  },
+  "back_right": {
+    "ganadas_por_las_dos": 2,
+    "solo_H18": 1,
+    "solo_H19": 0,
+    "apr_y_no_tratadas": 6,
+    "no_apr_y_ambas_si": 0,
+    "falsos_nuevos_H19": 0,
+    "falsos_retirados_H19": 1
+  }
+}

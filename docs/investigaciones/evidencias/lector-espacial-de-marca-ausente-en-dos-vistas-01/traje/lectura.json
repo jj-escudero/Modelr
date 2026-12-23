@@ -1,0 +1,29 @@
+{
+  "perdidas": {
+    "2_situada": 1,
+    "2_media": 1,
+    "2_descolocada": 1,
+    "4_situada": 0,
+    "4_media": 0,
+    "4_descolocada": 0,
+    "n": 15
+  },
+  "conservadas": {
+    "2_situada": 61,
+    "2_media": 42,
+    "2_descolocada": 19,
+    "4_situada": 20,
+    "4_media": 17,
+    "4_descolocada": 19,
+    "n": 92
+  },
+  "ausencia": {
+    "2_situada": 503,
+    "2_media": 477,
+    "2_descolocada": 571,
+    "4_situada": 551,
+    "4_media": 383,
+    "4_descolocada": 626,
+    "n": 1640
+  }
+}

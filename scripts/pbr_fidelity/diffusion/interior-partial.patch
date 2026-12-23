@@ -1,0 +1,30 @@
+--- interior
++++ interior-partial
+@@ -357,7 +357,13 @@
+         let paths=diffusionReferencePaths.merging(["front":imagePath]) { _,new in new }
+-        var rgbGuides=[MLXArray](), maskGuides=[MLXArray](), interiors=[MLXArray]()
++        var rgbGuides=[MLXArray](), maskGuides=[MLXArray](), interiors=[MLXArray](), slots=[Int:Int]()
+         for (i,key) in order.enumerated() {
+-            guard let path=paths[key], let bounds=controlRenderer.projectedBounds(elevs[i],azims[i],res),
++            guard let path=paths[key] else {
++                maskGuides.append(MLXArray.zeros([h,h,1]))
++                interiors.append(MLXArray.zeros([h,h,1]))
++                continue
++            }
++            slots[i]=rgbGuides.count
++            guard let bounds=controlRenderer.projectedBounds(elevs[i],azims[i],res),
+                   let aligned=ImageX.alignedReference(path,size:res,bounds:bounds,silhouette:controlRenderer.silhouette(elevs[i],azims[i],size:256))
+-            else {throw NSError(domain:"FidelityTrialRequiresSixGuides",code:1)}
++            else {throw NSError(domain:"FidelityTrialInvalidRegisteredGuide",code:1)}
+             let raw=controlRenderer.silhouette(elevs[i],azims[i],size:res)
+@@ -384,3 +390,9 @@
+         }
+-        let spatialTarget=enc(rgbGuides), guideMask=stacked(maskGuides)
++        guard !rgbGuides.isEmpty else {throw NSError(domain:"FidelityTrialNoRegisteredGuide",code:1)}
++        let encodedGuides=enc(rgbGuides)
++        let spatialTarget = rgbGuides.count == N ? encodedGuides : stacked((0..<N).map { i in
++            if let slot=slots[i] {return encodedGuides[slot]}
++            return MLXArray.zeros(like: encodedGuides[0])
++        })
++        let guideMask=stacked(maskGuides)
+         eval(spatialTarget,guideMask)

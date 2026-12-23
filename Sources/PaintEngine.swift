@@ -33,7 +33,7 @@ final class PaintEngine {
             guard let loaded = Self.loadShapeMesh(meshURL, uvURL: preservedUVURL) else {
                 onFinish(.failure("Couldn't read the shape mesh.")); return
             }
-            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0) }
+            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0, retainNormals: false) }
             if denseMeshURL != nil && dense == nil {
                 onFinish(.failure("Couldn't read the saved high-detail mesh.")); return
             }
@@ -64,7 +64,7 @@ final class PaintEngine {
             guard let result else { onFinish(.failure("Couldn't unwrap or paint this mesh.")); return }
             do {
                 try PaintMeshWriter.write(vertices: result.vertices, faces: result.faces,
-                                          uvs: result.uvs, to: output)
+                                          uvs: result.uvs, normals: result.normals, to: output)
                 try result.albedoPNG.write(to: texture)
                 if run.cancelled {                                // closed the post-write cancel window
                     try? FileManager.default.removeItem(at: output)
@@ -98,7 +98,7 @@ final class PaintEngine {
             guard let loaded = Self.loadShapeMesh(meshURL, uvURL: preservedUVURL) else {
                 onFinish(.failure("Couldn't read the shape mesh.")); return
             }
-            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0) }
+            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0, retainNormals: false) }
             if denseMeshURL != nil && dense == nil {
                 onFinish(.failure("Couldn't read the saved high-detail mesh.")); return
             }
@@ -166,7 +166,7 @@ final class PaintEngine {
             guard let result else { onFinish(.failure("Couldn't unwrap or paint this mesh.")); return }
             do {
                 try PaintMeshWriter.write(vertices: result.vertices, faces: result.faces,
-                                          uvs: result.uvs, to: output)
+                                          uvs: result.uvs, normals: result.normals, to: output)
                 try result.albedoPNG.write(to: texture)
                 try result.metallicRoughnessPNG.write(to: mrTexture)
                 if run.cancelled {                                // closed the post-write cancel window
@@ -230,8 +230,8 @@ final class PaintEngine {
     }
 
     /// Parse Modelr's `.mesh` (verts + normals + faces) into the paint package's
-    /// `LoadedMesh` (positions + faces only).
-    private static func loadShapeMesh(_ url: URL, uvURL: URL? = nil) -> LoadedMesh? {
+    /// `LoadedMesh`, retaining source normals for final serialization.
+    static func loadShapeMesh(_ url: URL, uvURL: URL? = nil, retainNormals: Bool = true) -> LoadedMesh? {
         guard let d = try? Data(contentsOf: url), d.count >= 8 else { return nil }
         let n = Int(d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: Int32.self) })
         let m = Int(d.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) })
@@ -239,9 +239,14 @@ final class PaintEngine {
         let vBytes = n * 12, nBytes = n * 12, fBytes = m * 12
         guard d.count >= 8 + vBytes + nBytes + fBytes else { return nil }
         var verts = [Float](repeating: 0, count: n * 3)
+        var normals = [Float]()
         var faces = [UInt32](repeating: 0, count: m * 3)
         d.withUnsafeBytes { raw in
             for i in 0..<(n * 3) { verts[i] = raw.loadUnaligned(fromByteOffset: 8 + i * 4, as: Float.self) }
+            if retainNormals {
+                normals.reserveCapacity(n * 3)
+                for i in 0..<(n * 3) { normals.append(raw.loadUnaligned(fromByteOffset: 8 + vBytes + i * 4, as: Float.self)) }
+            }
             let foff = 8 + vBytes + nBytes
             for i in 0..<(m * 3) { faces[i] = raw.loadUnaligned(fromByteOffset: foff + i * 4, as: UInt32.self) }
         }
@@ -255,35 +260,43 @@ final class PaintEngine {
             guard values.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { return nil }
             uv = values
         }
-        return LoadedMesh(vertices: verts, faces: faces, uvs: uv)
+        return LoadedMesh(vertices: verts, faces: faces, uvs: uv, authoredNormals: retainNormals ? normals : nil)
     }
 }
 
 /// Serializes a `PaintResult` into Modelr's `.tmesh`
-/// (`[i32 nV][i32 nF][f32 verts][f32 normals][f32 uvs][i32 faces]`), computing
-/// area-weighted vertex normals.
+/// (`[i32 nV][i32 nF][f32 verts][f32 normals][f32 uvs][i32 faces]`).
 enum PaintMeshWriter {
     /// Serialize unwrapped geometry + UVs (shared by the RGB and PBR paint paths —
     /// both produce the same geometry contract, differing only in their baked maps).
-    static func write(vertices verts: [Float], faces: [UInt32], uvs: [Float], to url: URL) throws {
+    static func write(vertices verts: [Float], faces: [UInt32], uvs: [Float], normals outputNormals: [Float]? = nil, to url: URL) throws {
         let n = verts.count / 3, m = faces.count / 3
-        guard n > 0, m > 0, uvs.count == n * 2 else {
+        guard n > 0, m > 0, verts.count == n * 3, faces.count == m * 3,
+              faces.allSatisfy({ Int($0) < n }), uvs.count == n * 2,
+              outputNormals == nil || outputNormals?.count == n * 3 else {
             throw NSError(domain: "PaintMeshWriter", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "malformed paint result"])
         }
 
-        var normals = [Float](repeating: 0, count: n * 3)
-        func vert(_ i: Int) -> SIMD3<Float> { SIMD3(verts[i*3], verts[i*3+1], verts[i*3+2]) }
-        for f in 0..<m {
-            let i0 = Int(faces[f*3]), i1 = Int(faces[f*3+1]), i2 = Int(faces[f*3+2])
-            let fn = simd_cross(vert(i1) - vert(i0), vert(i2) - vert(i0))   // area-weighted
-            for i in [i0, i1, i2] { normals[i*3]+=fn.x; normals[i*3+1]+=fn.y; normals[i*3+2]+=fn.z }
-        }
-        for i in 0..<n {
-            let v = SIMD3<Float>(normals[i*3], normals[i*3+1], normals[i*3+2])
-            let l = simd_length(v)
-            let u = l > 1e-12 ? v / l : SIMD3<Float>(0, 0, 1)
-            normals[i*3] = u.x; normals[i*3+1] = u.y; normals[i*3+2] = u.z
+        let normals: [Float]
+        if let outputNormals {
+            normals = outputNormals
+        } else {
+            // Repair snapshots intentionally use the historical post-atlas normals.
+            var computed = [Float](repeating: 0, count: n * 3)
+            func vert(_ i: Int) -> SIMD3<Float> { SIMD3(verts[i*3], verts[i*3+1], verts[i*3+2]) }
+            for f in 0..<m {
+                let i0 = Int(faces[f*3]), i1 = Int(faces[f*3+1]), i2 = Int(faces[f*3+2])
+                let fn = simd_cross(vert(i1) - vert(i0), vert(i2) - vert(i0))   // area-weighted
+                for i in [i0, i1, i2] { computed[i*3]+=fn.x; computed[i*3+1]+=fn.y; computed[i*3+2]+=fn.z }
+            }
+            for i in 0..<n {
+                let v = SIMD3<Float>(computed[i*3], computed[i*3+1], computed[i*3+2])
+                let l = simd_length(v)
+                let u = l > 1e-12 ? v / l : SIMD3<Float>(0, 0, 1)
+                computed[i*3] = u.x; computed[i*3+1] = u.y; computed[i*3+2] = u.z
+            }
+            normals = computed
         }
 
         var data = Data()

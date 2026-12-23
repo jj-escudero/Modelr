@@ -1,0 +1,486 @@
+{
+  "gain": 0.20608091215688396,
+  "meta": {
+    "centauro": {
+      "best": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/centauro-seleccion-superficie-continua-01-contraste-material/proyectado/experimental.glb",
+      "bestSha": "8498f937f6ecb7a37a5ceaac0e8d025798597716f0a1706d760a541c6fcd993c",
+      "parentSha": "bface36ecf677197e36dcfcc4d7f4017504126ec9958ff6476968e25d9bb9aaa",
+      "registrationSha": "4669a6843e8e647bb66c6cf96c4d2556421b33a1a05f55292b772d9bffb95041"
+    },
+    "moto": {
+      "best": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/anclas-por-superficie-01/moto/motivo-compartido-01/con-historial/experimental.glb",
+      "bestSha": "ba132d9a3541ff17770c75e0cfad755ae9cc2313532e2643edd882ae77245bf0",
+      "parentSha": "3588142b0424c6952fc71c24387f450db2e93e2874321cb3dbb285a62333783a",
+      "registrationSha": "d80ee1129abf5e05812dd817522c3ea1527c2ad3c0a4408992ab107a4ff67e71"
+    },
+    "tortuga": {
+      "best": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/tortuga-transferencia-material-01/ciclo-acumulativo-03-huella/checkpoint.glb",
+      "bestSha": "d6afd781eb19177e930c3cd43c913fd0d930b7b1c246d43fa260747dc7050eda",
+      "parentSha": "9d3c3a3da62b1fe392546177c35cce142d7a0f50c8078bb2b13d0ceb15642c14",
+      "registrationSha": "2896111a573306a82204363d7d3e3208b34050874ac05f07018e3220f8261f1c"
+    },
+    "robot": {
+      "best": "/Users/efecto_doppler/Desktop/PBR - modelos experimentales/Robot/02 - Robot - relieve de las suelas.glb",
+      "bestSha": "75859620f073ae0e298cba72a3633a4b1563f10cbd10a29d7a695395435ce488",
+      "parentSha": "ec38090831194a37f9090e03e0784e39f99c28b9dd517a05a814de3ad9b53340",
+      "registrationSha": "60bb4196fd4621485af8a0f7fd33dbae0e7af0e9aea36fae7bc894fec8e0e904"
+    },
+    "orco": {
+      "best": "/Users/efecto_doppler/Desktop/Orco - Paint con 6 referencias.glb",
+      "bestSha": "d141a24fd2a94bf7e04a06bc8d6ec3f3430154444f5d0913a763ca4b7ac87a0f",
+      "parentSha": "3b13725d0cd600e63a180f380ab7f6636555febf2f7ed4a2b56d28986fa44b3f",
+      "registrationSha": "b496a2f78d0c796ecbf2bd08be20b95796cb8c8ae2d64ed4902448c498a0dbad"
+    },
+    "traje": {
+      "best": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/banco-neutro-y-valor-01/traje-6/experimental.glb",
+      "bestSha": "db71ad5674513c6240b9c788b24020ecda54aa037a26732a514e270700f399b1",
+      "parentSha": "105a7ab4ff97f8bbbd8d50e05b486de09f4a5c5b0d8f1bb07526d3b330527e6a",
+      "registrationSha": "4040566df3f2be85458b7884d76aedca75b624997033bedb8cbcca10c373b2ec"
+    }
+  },
+  "results": {
+    "robot": {
+      "left": {
+        "n": 13908,
+        "confirmados": 5205,
+        "planos": 694,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.0626344159245491,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.06157518923282623,
+            "sensibilidad": 0.837463976945245,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.060654062777757645,
+            "sensibilidad": 0.02228626320845341,
+            "emision_en_aprobado_plano": 0.001440922190201729
+          },
+          "aprendido": {
+            "rmse": 0.060119953549926414,
+            "sensibilidad": 0.09452449567723344,
+            "emision_en_aprobado_plano": 0.007204610951008645
+          }
+        }
+      },
+      "back": {
+        "n": 17165,
+        "confirmados": 5627,
+        "planos": 1291,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.048640668392181396,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.0517684668302536,
+            "sensibilidad": 0.783899058112671,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.047143928706645966,
+            "sensibilidad": 0.021858894615247912,
+            "emision_en_aprobado_plano": 0.020139426800929512
+          },
+          "aprendido": {
+            "rmse": 0.04629889285243796,
+            "sensibilidad": 0.0929447307623956,
+            "emision_en_aprobado_plano": 0.0
+          }
+        }
+      },
+      "right": {
+        "n": 13535,
+        "confirmados": 5551,
+        "planos": 481,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.06496914476156235,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.06293942779302597,
+            "sensibilidad": 0.8041794271302468,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.06290032714605331,
+            "sensibilidad": 0.01098901098901099,
+            "emision_en_aprobado_plano": 0.004158004158004158
+          },
+          "aprendido": {
+            "rmse": 0.06233619650412138,
+            "sensibilidad": 0.07602233831742028,
+            "emision_en_aprobado_plano": 0.02079002079002079
+          }
+        }
+      },
+      "top": {
+        "n": 3652,
+        "confirmados": 1177,
+        "planos": 33,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.045665014535188675,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.05290670320391655,
+            "sensibilidad": 0.8419711129991504,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.0449061393737793,
+            "sensibilidad": 0.01784197111299915,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "aprendido": {
+            "rmse": 0.04501242257814629,
+            "sensibilidad": 0.0008496176720475786,
+            "emision_en_aprobado_plano": 0.0
+          }
+        }
+      },
+      "bottom": {
+        "n": 15871,
+        "confirmados": 4111,
+        "planos": 1888,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.07056161016225815,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.08955874294042587,
+            "sensibilidad": 0.7774264169301873,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.07186844199895859,
+            "sensibilidad": 0.0654342009243493,
+            "emision_en_aprobado_plano": 0.11811440677966102
+          },
+          "aprendido": {
+            "rmse": 0.07221497667236254,
+            "sensibilidad": 0.09754317684261737,
+            "emision_en_aprobado_plano": 0.22616525423728814
+          }
+        }
+      },
+      "total": {
+        "n": 64131,
+        "confirmados": 21671,
+        "planos": 4387,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.06103946641087532,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.06723083555698395,
+            "sensibilidad": 0.8038853767707996,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.060173194855451584,
+            "sensibilidad": 0.027225324165936045,
+            "emision_en_aprobado_plano": 0.05744244358331434
+          },
+          "aprendido": {
+            "rmse": 0.05986383387522743,
+            "sensibilidad": 0.08485995108670573,
+            "emision_en_aprobado_plano": 0.10075222247549578
+          }
+        }
+      }
+    },
+    "orco": {
+      "left": {
+        "n": 9061,
+        "confirmados": 4605,
+        "planos": 232,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.05993407964706421,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.05947837233543396,
+            "sensibilidad": 0.9172638436482085,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.05660109594464302,
+            "sensibilidad": 0.026492942453854505,
+            "emision_en_aprobado_plano": 0.02586206896551724
+          },
+          "aprendido": {
+            "rmse": 0.05566700605195689,
+            "sensibilidad": 0.09381107491856677,
+            "emision_en_aprobado_plano": 0.004310344827586207
+          }
+        }
+      },
+      "back": {
+        "n": 12234,
+        "confirmados": 4622,
+        "planos": 247,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.05215251445770264,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.061781108379364014,
+            "sensibilidad": 0.9091302466464734,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.05084774270653725,
+            "sensibilidad": 0.06274340112505408,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "aprendido": {
+            "rmse": 0.05016817437834456,
+            "sensibilidad": 0.17330160103851147,
+            "emision_en_aprobado_plano": 0.048582995951417005
+          }
+        }
+      },
+      "right": {
+        "n": 9765,
+        "confirmados": 4749,
+        "planos": 227,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.05676955357193947,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.055703695863485336,
+            "sensibilidad": 0.9401979364076648,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.052871011197566986,
+            "sensibilidad": 0.030743314381975154,
+            "emision_en_aprobado_plano": 0.01762114537444934
+          },
+          "aprendido": {
+            "rmse": 0.051946801070894444,
+            "sensibilidad": 0.09475679090334807,
+            "emision_en_aprobado_plano": 0.004405286343612335
+          }
+        }
+      },
+      "total": {
+        "n": 31060,
+        "confirmados": 13976,
+        "planos": 706,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.05596818029880524,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.05925344303250313,
+            "sensibilidad": 0.922366914710933,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.05321475863456726,
+            "sensibilidad": 0.03992558672009158,
+            "emision_en_aprobado_plano": 0.014164305949008499
+          },
+          "aprendido": {
+            "rmse": 0.05238055411869811,
+            "sensibilidad": 0.12042072123640526,
+            "emision_en_aprobado_plano": 0.019830028328611898
+          }
+        }
+      }
+    },
+    "traje": {
+      "left": {
+        "n": 3383,
+        "confirmados": 880,
+        "planos": 154,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.031026067212224007,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.05137782543897629,
+            "sensibilidad": 0.7420454545454546,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.029107358306646347,
+            "sensibilidad": 0.15227272727272728,
+            "emision_en_aprobado_plano": 0.07142857142857142
+          },
+          "aprendido": {
+            "rmse": 0.027818507463436268,
+            "sensibilidad": 0.16818181818181818,
+            "emision_en_aprobado_plano": 0.06493506493506493
+          }
+        }
+      },
+      "back": {
+        "n": 4499,
+        "confirmados": 2032,
+        "planos": 7,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.1084665060043335,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.1601424664258957,
+            "sensibilidad": 0.7928149606299213,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.1118515357375145,
+            "sensibilidad": 0.35334645669291337,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "aprendido": {
+            "rmse": 0.10733854920642771,
+            "sensibilidad": 0.41289370078740156,
+            "emision_en_aprobado_plano": 0.0
+          }
+        }
+      },
+      "right": {
+        "n": 7360,
+        "confirmados": 2914,
+        "planos": 551,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.0661076009273529,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.12418312579393387,
+            "sensibilidad": 0.9265614275909403,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.0638919249176979,
+            "sensibilidad": 0.5312285518188058,
+            "emision_en_aprobado_plano": 0.1306715063520871
+          },
+          "aprendido": {
+            "rmse": 0.0710847162533648,
+            "sensibilidad": 0.37405628002745367,
+            "emision_en_aprobado_plano": 0.5571687840290381
+          }
+        }
+      },
+      "top": {
+        "n": 4477,
+        "confirmados": 2787,
+        "planos": 23,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.12072257697582245,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.12839967012405396,
+            "sensibilidad": 0.9321851453175457,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.11033201962709427,
+            "sensibilidad": 0.584140653031934,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "aprendido": {
+            "rmse": 0.10828975630242219,
+            "sensibilidad": 0.6810190168640115,
+            "emision_en_aprobado_plano": 0.0
+          }
+        }
+      },
+      "bottom": {
+        "n": 1785,
+        "confirmados": 219,
+        "planos": 665,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.03863806650042534,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.10114552080631256,
+            "sensibilidad": 0.954337899543379,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.03974730148911476,
+            "sensibilidad": 0.273972602739726,
+            "emision_en_aprobado_plano": 0.21654135338345865
+          },
+          "aprendido": {
+            "rmse": 0.04173193391642439,
+            "sensibilidad": 0.0867579908675799,
+            "emision_en_aprobado_plano": 0.11278195488721804
+          }
+        }
+      },
+      "total": {
+        "n": 21504,
+        "confirmados": 8832,
+        "planos": 1400,
+        "metodos": {
+          "nulo": {
+            "rmse": 0.0852452740073204,
+            "sensibilidad": 0.0,
+            "emision_en_aprobado_plano": 0.0
+          },
+          "foto": {
+            "rmse": 0.12385688722133636,
+            "sensibilidad": 0.8798686594202898,
+            "emision_en_aprobado_plano": 1.0
+          },
+          "ganancia-fija": {
+            "rmse": 0.08254355937242508,
+            "sensibilidad": 0.4628623188405797,
+            "emision_en_aprobado_plano": 0.16214285714285714
+          },
+          "aprendido": {
+            "rmse": 0.08275080545029899,
+            "sensibilidad": 0.4522192028985507,
+            "emision_en_aprobado_plano": 0.28
+          }
+        }
+      }
+    }
+  },
+  "pass_mesh": {
+    "robot": false,
+    "orco": false,
+    "traje": false
+  }
+}

@@ -1,0 +1,373 @@
+{
+  "orden": "numero de camaras nativas que ya tenian el detalle antes de UV",
+  "pares": {
+    "front_left": {
+      "0": {
+        "total": 72,
+        "falla_tras_bake_y_post": 71,
+        "fallan_tambien_en_aprobado": 71,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 1
+      },
+      "1": {
+        "total": 31,
+        "falla_tras_bake_y_post": 26,
+        "fallan_tambien_en_aprobado": 26,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 5
+      },
+      "2": {
+        "total": 74,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 74
+      }
+    },
+    "front_back": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "front_right": {
+      "0": {
+        "total": 47,
+        "falla_tras_bake_y_post": 47,
+        "fallan_tambien_en_aprobado": 47,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 24,
+        "falla_tras_bake_y_post": 16,
+        "fallan_tambien_en_aprobado": 16,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 8
+      },
+      "2": {
+        "total": 65,
+        "falla_tras_bake_y_post": 1,
+        "fallan_tambien_en_aprobado": 1,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 64
+      }
+    },
+    "front_top": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "front_bottom": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "left_back": {
+      "0": {
+        "total": 48,
+        "falla_tras_bake_y_post": 48,
+        "fallan_tambien_en_aprobado": 48,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 14,
+        "falla_tras_bake_y_post": 8,
+        "fallan_tambien_en_aprobado": 8,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 6
+      },
+      "2": {
+        "total": 61,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 61
+      }
+    },
+    "left_right": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "left_top": {
+      "0": {
+        "total": 2,
+        "falla_tras_bake_y_post": 2,
+        "fallan_tambien_en_aprobado": 2,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 2,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 2
+      },
+      "2": {
+        "total": 45,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 45
+      }
+    },
+    "left_bottom": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 6,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 6
+      },
+      "2": {
+        "total": 1,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 1
+      }
+    },
+    "back_right": {
+      "0": {
+        "total": 29,
+        "falla_tras_bake_y_post": 29,
+        "fallan_tambien_en_aprobado": 29,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 1,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 1
+      },
+      "2": {
+        "total": 43,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 43
+      }
+    },
+    "back_top": {
+      "0": {
+        "total": 2,
+        "falla_tras_bake_y_post": 2,
+        "fallan_tambien_en_aprobado": 2,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "back_bottom": {
+      "0": {
+        "total": 2,
+        "falla_tras_bake_y_post": 2,
+        "fallan_tambien_en_aprobado": 2,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "right_top": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 32,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 32
+      }
+    },
+    "right_bottom": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 15,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 15
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "top_bottom": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    }
+  },
+  "total": {
+    "0": {
+      "total": 202,
+      "falla_tras_bake_y_post": 201,
+      "fallan_tambien_en_aprobado": 201,
+      "aprobado_acierta": 0,
+      "acertadas_en_resultado": 1
+    },
+    "1": {
+      "total": 93,
+      "falla_tras_bake_y_post": 50,
+      "fallan_tambien_en_aprobado": 50,
+      "aprobado_acierta": 0,
+      "acertadas_en_resultado": 43
+    },
+    "2": {
+      "total": 321,
+      "falla_tras_bake_y_post": 1,
+      "fallan_tambien_en_aprobado": 1,
+      "aprobado_acierta": 0,
+      "acertadas_en_resultado": 320
+    }
+  }
+}

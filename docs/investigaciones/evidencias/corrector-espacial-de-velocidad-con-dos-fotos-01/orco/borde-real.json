@@ -1,0 +1,60 @@
+{
+  "right": {
+    "rectangulo": {
+      "n": 5602,
+      "deltaRGB_p50_95_99": [
+        0.33,
+        3.33,
+        6.0
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.0606,
+        0.05984,
+        0.05822
+      ]
+    },
+    "celdas_que_recibieron_indicio": {
+      "n": 762,
+      "deltaRGB_p50_95_99": [
+        2.0,
+        5.33,
+        9.46
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.09117,
+        0.09397,
+        0.09478
+      ]
+    }
+  },
+  "left": {
+    "rectangulo": {
+      "n": 4860,
+      "deltaRGB_p50_95_99": [
+        0.0,
+        0.67,
+        1.33
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.04985,
+        0.04688,
+        0.04666
+      ]
+    }
+  },
+  "front": {
+    "rectangulo": {
+      "n": 6322,
+      "deltaRGB_p50_95_99": [
+        0.33,
+        1.67,
+        2.33
+      ],
+      "error_de_croma_aprobado_nativo_tratado": [
+        0.07464,
+        0.0742,
+        0.07298
+      ]
+    }
+  }
+}

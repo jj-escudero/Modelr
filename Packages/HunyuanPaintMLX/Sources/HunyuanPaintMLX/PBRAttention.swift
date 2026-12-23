@@ -47,19 +47,73 @@ public enum PBR {
         return concatenated(outs, axis: 1).reshaped([Bt, l, c])
     }
 
+    /// Only gather K=4 source tokens for active rows. Normalize weights within
+    /// each head, in float32; zero prior weights enter as -infinity. Chunk eval
+    /// bounds the temporary [rows,K,heads,headDim] storage.
+    static func regionalAlbedo(_ global: MLXArray, q: MLXArray, k: MLXArray, v: MLXArray,
+                               heads: Int, hd: Int, scale:Float, plan:SurfaceReferencePlan.Grid,
+                               project:(MLXArray)->MLXArray) -> MLXArray {
+        precondition(q.dim(0)==1 && k.dim(1)==plan.tokens)
+        guard !plan.rows.isEmpty else { return global }
+        let length=q.dim(1), width=heads*hd, destWidth=global.dim(2)
+        let q2=q.reshaped([length,width]), k2=k.reshaped([plan.tokens,width]), v2=v.reshaped([plan.tokens,width])
+        let base=global.reshaped([length,destWidth])
+        var edits=[MLXArray]()
+        for lo in stride(from:0,to:plan.rows.count,by:128) {
+            let hi=min(lo+128,plan.rows.count),m=hi-lo,r=lo..<hi, taps=lo*4..<hi*4
+            let rows=MLXArray(Array(plan.rows[r])), ids=MLXArray(Array(plan.indices[taps]))
+            let Q=take(q2,rows,axis:0).reshaped([m,1,heads,hd]).asType(.float32)
+            let K=take(k2,ids,axis:0).reshaped([m,4,heads,hd]).asType(.float32)
+            let V=take(v2,ids,axis:0).reshaped([m,4,heads,hd]).asType(.float32)
+            let prior=MLXArray(Array(plan.logWeights[taps]),[m,4,1])
+            let attn=softmax(sum(Q*K,axis:3)*scale+prior,axis:1)
+            let local=project(sum(attn.expandedDimensions(axis:3)*V,axis:1).reshaped([m,width]).asType(v.dtype))
+            let c=MLXArray(Array(plan.confidence[r]),[m,1]),g=take(base,rows,axis:0)
+            let mixed=MLX.where(c .== 1,local,(1-c)*g+c*local).asType(global.dtype)
+            eval(mixed);edits.append(mixed)
+        }
+        let result=global.reshaped([length,destWidth])
+        result[MLXArray(plan.rows)]=concatenated(edits,axis:0)
+        return result.reshaped(global.shape)
+    }
+
     /// RA: query albedo ref_norm [b,(n l),c]; k/v from cond; per-material V → stack [b,nPbr,(n l),c].
     static func refAttn(_ refNorm: MLXArray, _ cond: MLXArray, _ w: W, _ p: String,
-                        heads: Int, dimHead: Int, scale: Float) -> MLXArray {
+                        heads: Int, dimHead: Int, scale: Float, plan: SurfaceReferencePlan? = nil) -> MLXArray {
         let b = refNorm.dim(0)
         let q = L2D.linear(refNorm, w, "\(p).attn_refview.to_q")
         let k = L2D.linear(cond, w, "\(p).attn_refview.to_k")
         let vAlb = L2D.linear(cond, w, "\(p).attn_refview.to_v")
         let vMr = L2D.linear(cond, w, "\(p).attn_refview.processor.to_v_mr")
-        let o = sdpaFlat(q, k, concatenated([vAlb, vMr], axis: -1), heads: heads, scale: scale)
+        let packed = concatenated([vAlb, vMr], axis: -1)
+        let o: MLXArray
+        if k.dim(1)>12288 && q.dim(1)>1024 {
+            // Complete banks may be much wider than the production pooled bank.
+            // Chunk queries, never keys: each query retains the exact softmax domain.
+            var parts=[MLXArray]()
+            for start in stride(from:0,to:q.dim(1),by:1024) {
+                let stop=Swift.min(q.dim(1),start+1024)
+                let y=sdpaFlat(q[0...,start..<stop,0...],k,packed,heads:heads,scale:scale)
+                eval(y);parts.append(y)
+            }
+            o=concatenated(parts,axis:1)
+        } else {o=sdpaFlat(q,k,packed,heads:heads,scale:scale)}
         let Lq = o.dim(1)
         let halves = split(o.reshaped([b, Lq, heads, 2 * dimHead]), parts: 2, axis: -1)
         let outAlb = L2D.linear(halves[0].reshaped([b, Lq, heads * dimHead]), w, "\(p).attn_refview.to_out.0")
         let outMr = L2D.linear(halves[1].reshaped([b, Lq, heads * dimHead]), w, "\(p).attn_refview.processor.to_out_mr.0")
+        if let plan {
+            guard let grid=plan.byQueryTokens[Lq] else { preconditionFailure("Unsupported query grid for surface plan") }
+            // Match the trained processor: V is concatenated BEFORE splitting
+            // into heads. The albedo output takes the first half of each
+            // *packed* head; it is not the independent vAlb tensor.
+            let localV = split(packed.reshaped([b,k.dim(1),heads,2*dimHead]),parts:2,axis:-1)[0]
+                .reshaped([b,k.dim(1),heads*dimHead])
+            let mixed=regionalAlbedo(outAlb,q:q,k:k,v:localV,heads:heads,hd:dimHead,scale:scale,plan:grid) {
+                L2D.linear($0,w,"\(p).attn_refview.to_out.0")
+            }
+            return stacked([mixed,outMr],axis:1)
+        }
         return stacked([outAlb, outMr], axis: 1)
     }
 
@@ -90,7 +144,7 @@ public enum PBR {
         if xattn.mode.contains("w") { xattn.conditionEmbed[layerName] = normH.reshaped([b, n * l, c]) }
         if xattn.mode.contains("r"), useRa, let cond = xattn.conditionEmbed[layerName] {
             let refNorm0 = split(normH.reshaped([b, nPbr, n * l, c]), parts: nPbr, axis: 1)[0].reshaped([b, n * l, c])
-            let ra = refAttn(refNorm0, cond, w, p, heads: heads, dimHead: dimHead, scale: scale)
+            let ra = refAttn(refNorm0, cond, w, p, heads: heads, dimHead: dimHead, scale: scale, plan:xattn.surfaceReferencePlan)
             h = xattn.refScale * ra.reshaped([b, nPbr, n, l, c]).reshaped([Bt, l, c]) + h
         }
         if n > 1, useMa {
@@ -102,8 +156,15 @@ public enum PBR {
         let normH2 = Attn.layerNorm(h, w, "\(t).norm2")
         h = Attn.attention(normH2, w, "\(t).attn2", heads: heads, dimHead: dimHead, context: context) + h
         if useDino, let dino = xattn.dino {
-            let d0 = dino.dim(0), d1 = dino.dim(1), d2 = dino.dim(2)
-            let dinoR = broadcast(dino.reshaped([d0, 1, d1, d2]), to: [d0, nPbr * n, d1, d2]).reshaped([d0 * nPbr * n, d1, d2])
+            let dinoR: MLXArray
+            if dino.ndim == 5 {
+                // Optional explicit [batch,material,control,tokens,channels].
+                precondition(Array(dino.shape.prefix(3)) == [b,nPbr,n])
+                dinoR = dino.reshaped([Bt,dino.dim(3),dino.dim(4)])
+            } else {
+                let d0=dino.dim(0), d1=dino.dim(1), d2=dino.dim(2)
+                dinoR = broadcast(dino.reshaped([d0, 1, d1, d2]), to: [d0, nPbr * n, d1, d2]).reshaped([d0 * nPbr * n, d1, d2])
+            }
             let q = L2D.linear(normH2, w, "\(p).attn_dino.to_q")
             let k = L2D.linear(dinoR, w, "\(p).attn_dino.to_k")
             let v = L2D.linear(dinoR, w, "\(p).attn_dino.to_v")

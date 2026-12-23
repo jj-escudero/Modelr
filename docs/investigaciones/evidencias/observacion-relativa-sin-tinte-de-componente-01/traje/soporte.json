@@ -1,0 +1,18 @@
+{
+  "front": {
+    "pixeles": 4007,
+    "rechazados_por_conflicto": 989
+  },
+  "left": {
+    "pixeles": 4308,
+    "rechazados_por_conflicto": 260
+  },
+  "back": {
+    "pixeles": 4577,
+    "rechazados_por_conflicto": 90
+  },
+  "right": {
+    "pixeles": 4276,
+    "rechazados_por_conflicto": 819
+  }
+}

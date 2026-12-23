@@ -1,0 +1,82 @@
+{
+  "centauro": {
+    "entrena": true,
+    "pesaFuente": {
+      "gate.u8": "6bad70ef1b8f9fdf4b56f86da7ec35ce2e768ff9b9c099bb3483c6ff6298b2ed",
+      "top-fuente.png": "2988e0776677359463bc1b0470599e90af42a54342694fd378e781724ec7f32f",
+      "left-fuente.png": "b727540a22a3258c678ceb02f9f1d1489fc0fdd0bd763b8a61fd41c475d92bee",
+      "front-fuente.png": "d093514c007882e3d711cb3907868659dffa4a9ab4b08e2703d8c58b226bffc0",
+      "back-fuente.png": "fe539c69ade0765a2dfe139d33567462d6b7e16a77498c350774d043cf82017c",
+      "bottom-fuente.png": "23f1785a232a743f245476497d0f1d01ee123f415b24ebf8d80ba583be527a21",
+      "right-fuente.png": "46ef8fc95f6c7ca9e291d45d0d83c6cd8188f727a998960b2fd35f2804460e6e"
+    },
+    "registro": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/centauro-desde-inicio-nativo-01/paint/iterative-decoder-review/round-01/revision-ia-regional/calibracion/camaras-512",
+    "geometria": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/centauro-desde-inicio-nativo-01/paint/initial-conditioning"
+  },
+  "moto": {
+    "entrena": true,
+    "pesaFuente": {
+      "gate.u8": "d202a7e4a8ecd4778d2bf68a1a821f5aabda4331cfc0eb25d9d30a992d3cda6c",
+      "top-fuente.png": "980aa9bdd2d4943597f70591476ee1bd099f227266511f0b968cf6409c149402",
+      "left-fuente.png": "668fd68e90d6f19caddbaa50f7765bcc901b4015f83ab620ac63e5544419e533",
+      "front-fuente.png": "ab866e08bb0a7421d6665e4a8d84c0f1df73eebd92cab4a65ca7820ab093fc80",
+      "back-fuente.png": "b8f58069530de058aa2ea900aca35a486a88acf496bdf51da9c04673ad4041ac",
+      "bottom-fuente.png": "ad53cbd2ec2ba8396d5f513f02ecc396035dcb4e090567b530501caaab7f64a5",
+      "right-fuente.png": "196146855a964e2457b39d99e2ddb4481ff30af6849d25f838673d58f52da55b"
+    },
+    "registro": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/moto-perfil-checkpoint-01/paint/iterative-decoder-review/round-01/revision-ia-regional/calibracion/camaras-512",
+    "geometria": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/corrector-espacial-de-velocidad-con-dos-fotos-01/geometria/moto"
+  },
+  "tortuga": {
+    "entrena": false,
+    "pesaFuente": {
+      "gate.u8": "63961acf1963594752f28cea5e2721caa207a0fbb55b76fda30865f9d077eee4",
+      "top-fuente.png": "7f273e8a8fec1570fe0b5e9fcd6cac5071a6b1d576c2593ca5a0780dc4a2c925",
+      "left-fuente.png": "20a016613e15d87a0dcacc340efc7ba48ace796b18ed08510ed6fe5f76ae9f5c",
+      "front-fuente.png": "730ec6b5b8308994dd21c2c2d4a04b2e7264ebef35da5290a5518b792c1fd632",
+      "back-fuente.png": "a620da31bcf96a0a2e2c8a2bc0f099e03e26a079d71c81df4c89d560345911d4",
+      "bottom-fuente.png": "100c59b47da3054e72b86fa485f5f62b1a4d61e3c2a1fff5cefffc70375f57d6",
+      "right-fuente.png": "83ccc45ea66bc3ace8567e4cee437ec0850fa77f6ad845137b97fbd45282039d"
+    },
+    "registro": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/tortuga-desde-inicio-nativo-01/paint/iterative-decoder-review/round-01/revision-ia-regional/calibracion/camaras-512",
+    "geometria": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/tortuga-desde-inicio-nativo-01/paint/initial-conditioning"
+  },
+  "orco": {
+    "entrena": false,
+    "pesaFuente": {
+      "gate.u8": "afeaa113bbe52123c56368f7abd59c4f8bec729cf191c9d0a3932c8eb55c7ff5",
+      "left-fuente.png": "5ff9917e75d8a94b05456cfa32b789010dce8dc3dd6b37b373c8ffe2913d1a8d",
+      "front-fuente.png": "b22d1e06b12a5484f7f943ae18d80931c15eee2664a1d8ad0be61ee72ec6e5d0",
+      "back-fuente.png": "8e6ff2f7e39ad07c508b4630260d07e93106b2f337a03eeb949da95afeaed749",
+      "right-fuente.png": "4cd646af53617cf61dff015bbf67b96f87b728df7f57cd593a4e36debc1fde1d"
+    },
+    "registro": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/orco-ia-desde-padre-01/revision-ia-regional/calibracion/camaras-512",
+    "geometria": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/controles-de-origen-reutilizables-sin-difusion-01/orco"
+  },
+  "robot": {
+    "entrena": false,
+    "pesaFuente": {
+      "gate.u8": "9aa8dc1631711dff3b01c57dad50ab4de3532f6e34c0cfd35acc6e367c336a79",
+      "top-fuente.png": "6f6e08d1fada950dcbb4799923b60653133e0c8912b8cdc269155d08c7c91e47",
+      "left-fuente.png": "e8783903377a3b69f6a4f6c16036707161dee5947f66133c9742757f3bf4c0d4",
+      "front-fuente.png": "8fcc772d29571257df08bb775e9480b8599d9e937d69a578df9304bd265ad693",
+      "back-fuente.png": "9db51e746b9992223ceb1cc4002bffb6ac8f4a5737de931fc5b84180d79adf1f",
+      "bottom-fuente.png": "ba37311f482e227cab09b6f47740dbf101ab484a785990bcd14ced05d616e4cd",
+      "right-fuente.png": "f310549f54fe30022aaa2bae54506ed27e3826ad7472738bc6fa01bee20b7aa1"
+    },
+    "registro": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/robot-revisor-semantico-01/paint/iterative-decoder-review/round-01/decoder-cameras-512",
+    "geometria": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/controles-de-origen-reutilizables-sin-difusion-01/robot"
+  },
+  "traje": {
+    "entrena": false,
+    "pesaFuente": {
+      "gate.u8": "35bc20ede8d711f743b9a706e5cae33c5648c6de87ac277b33ca796bea97f05b",
+      "left-fuente.png": "56c5e8ca0880cd21b554232d65c643d21517247e7d084133a0175b42107eb4cb",
+      "front-fuente.png": "65a524826056b4a1066cc83cd5405048293e5b5138f2408412d139f7becc170f",
+      "back-fuente.png": "628f143a22cd202611125e2ceae234efd7ca23b3b784f847644160fa235669dd",
+      "right-fuente.png": "ba4529062507f432f07bc51d156631d15080ba4f39c84045122405da5e2e33dc"
+    },
+    "registro": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/traje-seis-desde-shape-factorial-01/camaras-de-soporte",
+    "geometria": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/traje-seis-desde-shape-factorial-01/g4-s1714655987/paint/initial-conditioning"
+  }
+}

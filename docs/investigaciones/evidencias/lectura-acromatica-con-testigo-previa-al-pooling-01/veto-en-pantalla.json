@@ -1,0 +1,38 @@
+{
+  "left_back": {
+    "left": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    },
+    "back": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    }
+  },
+  "left_top": {
+    "left": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    },
+    "top": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    }
+  },
+  "back_right": {
+    "back": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    },
+    "right": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    }
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "glbSHA": "75859620f073ae0e298cba72a3633a4b1563f10cbd10a29d7a695395435ce488",
+  "buffers_mejor": {
+    "INDEX": [
+      "402de3a0dec312e3086675a7eabedcd0bf5825efcc10314a1b917e021c4afe09",
+      "SCALAR",
+      60000,
+      0,
+      5125
+    ],
+    "NORMAL": [
+      "f22438074fdef051e51dba9bad7d114f0032b1176e87a6ed0c4319f3644bcf01",
+      "VEC3",
+      13567,
+      0,
+      5126
+    ],
+    "POSITION": [
+      "497eaf302415d63bd4d4c59a7b9cfb01240ce3abe4c222f192540d84c032edf8",
+      "VEC3",
+      13567,
+      0,
+      5126
+    ],
+    "TEXCOORD_0": [
+      "263432c90fe5f3589773589d2d21291e7557d597d1fbe7216a04fa252e2c28a0",
+      "VEC2",
+      13567,
+      0,
+      5126
+    ]
+  },
+  "buffers_padre": {
+    "INDEX": [
+      "402de3a0dec312e3086675a7eabedcd0bf5825efcc10314a1b917e021c4afe09",
+      "SCALAR",
+      60000,
+      0,
+      5125
+    ],
+    "NORMAL": [
+      "93383105239febbf57ed666c062d867d66586e9aea0752fda99abe581da5730b",
+      "VEC3",
+      13567,
+      0,
+      5126
+    ],
+    "POSITION": [
+      "497eaf302415d63bd4d4c59a7b9cfb01240ce3abe4c222f192540d84c032edf8",
+      "VEC3",
+      13567,
+      0,
+      5126
+    ],
+    "TEXCOORD_0": [
+      "263432c90fe5f3589773589d2d21291e7557d597d1fbe7216a04fa252e2c28a0",
+      "VEC2",
+      13567,
+      0,
+      5126
+    ]
+  },
+  "comparacion": "albedo sin iluminar; no confundir con relieve del mejor GLB",
+  "stages": {
+    "mejor": {
+      "emblema": {
+        "front": {
+          "guia": 1010,
+          "albedo": 1435,
+          "iou": 0.515,
+          "mejor_iou": 0.704,
+          "desplazamiento": [
+            8,
+            -4
+          ]
+        },
+        "back": {
+          "guia": 0,
+          "albedo": 0
+        },
+        "left": {
+          "guia": 0,
+          "albedo": 0
+        },
+        "right": {
+          "guia": 0,
+          "albedo": 0
+        }
+      },
+      "hombros": {
+        "front": {
+          "verde": 0.94,
+          "marfil": 0.9991
+        },
+        "back": {
+          "verde": 0.9515,
+          "marfil": 1.0
+        }
+      }
+    },
+    "control": {
+      "emblema": {
+        "front": {
+          "guia": 1010,
+          "albedo": 1414,
+          "iou": 0.514,
+          "mejor_iou": 0.714,
+          "desplazamiento": [
+            8,
+            -3
+          ]
+        },
+        "back": {
+          "guia": 0,
+          "albedo": 0
+        },
+        "left": {
+          "guia": 0,
+          "albedo": 0
+        },
+        "right": {
+          "guia": 0,
+          "albedo": 0
+        }
+      },
+      "hombros": {
+        "front": {
+          "verde": 0.9386,
+          "marfil": 0.9973
+        },
+        "back": {
+          "verde": 0.9509,
+          "marfil": 0.9994
+        }
+      }
+    },
+    "cruce": {
+      "emblema": {
+        "front": {
+          "guia": 1010,
+          "albedo": 1411,
+          "iou": 0.51,
+          "mejor_iou": 0.716,
+          "desplazamiento": [
+            8,
+            -3
+          ]
+        },
+        "back": {
+          "guia": 0,
+          "albedo": 0
+        },
+        "left": {
+          "guia": 0,
+          "albedo": 0
+        },
+        "right": {
+          "guia": 0,
+          "albedo": 0
+        }
+      },
+      "hombros": {
+        "front": {
+          "verde": 0.9388,
+          "marfil": 0.997
+        },
+        "back": {
+          "verde": 0.9511,
+          "marfil": 0.9994
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,410 @@
+{
+  "front": {
+    "columns": 109,
+    "threshold_photo": 0.3417338728904724,
+    "measures": {
+      "foto": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mae_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "aprobado": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          6.0,
+          6.0,
+          0.0,
+          6.0
+        ],
+        "mae_top_bottom_width_center": [
+          5.9,
+          6.01,
+          0.48,
+          5.95
+        ]
+      },
+      "nativo": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          6.0,
+          6.0,
+          0.0,
+          6.0
+        ],
+        "mae_top_bottom_width_center": [
+          6.06,
+          6.1,
+          0.51,
+          6.08
+        ]
+      },
+      "H18": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          6.0,
+          6.0,
+          0.0,
+          6.0
+        ],
+        "mae_top_bottom_width_center": [
+          6.03,
+          6.12,
+          0.53,
+          6.07
+        ]
+      },
+      "H19": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          6.0,
+          6.0,
+          0.0,
+          6.0
+        ],
+        "mae_top_bottom_width_center": [
+          6.07,
+          6.11,
+          0.5,
+          6.09
+        ]
+      },
+      "H21": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          6.0,
+          6.0,
+          0.0,
+          6.0
+        ],
+        "mae_top_bottom_width_center": [
+          5.99,
+          6.03,
+          0.5,
+          6.01
+        ]
+      }
+    }
+  },
+  "left": {
+    "columns": 80,
+    "threshold_photo": 0.3418888449668884,
+    "measures": {
+      "foto": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mae_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "aprobado": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.08,
+          3.34,
+          0.54,
+          3.21
+        ]
+      },
+      "nativo": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.16,
+          3.3,
+          0.51,
+          3.23
+        ]
+      },
+      "H18": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          2.98,
+          3.32,
+          0.55,
+          3.15
+        ]
+      },
+      "H19": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.08,
+          3.31,
+          0.54,
+          3.19
+        ]
+      },
+      "H21": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.04,
+          3.29,
+          0.55,
+          3.16
+        ]
+      }
+    }
+  },
+  "back": {
+    "columns": 109,
+    "threshold_photo": 0.34676527976989746,
+    "measures": {
+      "foto": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mae_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "aprobado": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          4.0,
+          6.0,
+          2.0,
+          5.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.8,
+          5.91,
+          2.11,
+          4.85
+        ]
+      },
+      "nativo": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          4.0,
+          6.0,
+          2.0,
+          5.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.81,
+          6.02,
+          2.21,
+          4.91
+        ]
+      },
+      "H18": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          4.0,
+          6.0,
+          2.0,
+          5.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.79,
+          6.05,
+          2.26,
+          4.92
+        ]
+      },
+      "H19": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          4.0,
+          6.0,
+          2.0,
+          5.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.81,
+          6.01,
+          2.2,
+          4.91
+        ]
+      },
+      "H21": {
+        "columns": 109,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          4.0,
+          6.0,
+          2.0,
+          5.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.81,
+          5.95,
+          2.15,
+          4.88
+        ]
+      }
+    }
+  },
+  "right": {
+    "columns": 80,
+    "threshold_photo": 0.3436509966850281,
+    "measures": {
+      "foto": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mae_top_bottom_width_center": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "aprobado": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          2.75
+        ],
+        "mae_top_bottom_width_center": [
+          3.0,
+          2.99,
+          0.61,
+          2.99
+        ]
+      },
+      "nativo": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.15,
+          2.99,
+          0.61,
+          3.07
+        ]
+      },
+      "H18": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          2.95,
+          3.02,
+          0.52,
+          2.99
+        ]
+      },
+      "H19": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          3.1,
+          2.96,
+          0.59,
+          3.03
+        ]
+      },
+      "H21": {
+        "columns": 80,
+        "missing": 0,
+        "median_signed_top_bottom_width_center": [
+          3.0,
+          3.0,
+          0.0,
+          3.0
+        ],
+        "mae_top_bottom_width_center": [
+          2.96,
+          2.94,
+          0.52,
+          2.95
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,278 @@
+{
+  "front_top": {
+    "todos": {
+      "pares": 4750,
+      "ambas_correctas": [
+        4737,
+        4736,
+        4735
+      ],
+      "mejora": 0,
+      "retroceso": 1
+    },
+    "verde": {
+      "pares": 420,
+      "ambas_correctas": [
+        420,
+        420,
+        420
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "marfil": {
+      "pares": 4330,
+      "ambas_correctas": [
+        4317,
+        4316,
+        4315
+      ],
+      "mejora": 0,
+      "retroceso": 1
+    }
+  },
+  "front_bottom": {
+    "todos": {
+      "pares": 242,
+      "ambas_correctas": [
+        242,
+        226,
+        224
+      ],
+      "mejora": 0,
+      "retroceso": 2
+    },
+    "verde": {
+      "pares": 221,
+      "ambas_correctas": [
+        221,
+        219,
+        217
+      ],
+      "mejora": 0,
+      "retroceso": 2
+    },
+    "ocre": {
+      "pares": 21,
+      "ambas_correctas": [
+        21,
+        7,
+        7
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    }
+  },
+  "left_top": {
+    "todos": {
+      "pares": 3785,
+      "ambas_correctas": [
+        3785,
+        3779,
+        3779
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "verde": {
+      "pares": 226,
+      "ambas_correctas": [
+        226,
+        220,
+        220
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "marfil": {
+      "pares": 3559,
+      "ambas_correctas": [
+        3559,
+        3559,
+        3559
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    }
+  },
+  "left_bottom": {
+    "todos": {
+      "pares": 370,
+      "ambas_correctas": [
+        357,
+        315,
+        315
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "verde": {
+      "pares": 234,
+      "ambas_correctas": [
+        234,
+        228,
+        228
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "marfil": {
+      "pares": 70,
+      "ambas_correctas": [
+        57,
+        49,
+        49
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "ocre": {
+      "pares": 66,
+      "ambas_correctas": [
+        66,
+        38,
+        38
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    }
+  },
+  "back_top": {
+    "todos": {
+      "pares": 4388,
+      "ambas_correctas": [
+        4388,
+        4388,
+        4388
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "verde": {
+      "pares": 841,
+      "ambas_correctas": [
+        841,
+        841,
+        841
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "marfil": {
+      "pares": 3547,
+      "ambas_correctas": [
+        3547,
+        3547,
+        3547
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    }
+  },
+  "back_bottom": {
+    "todos": {
+      "pares": 1465,
+      "ambas_correctas": [
+        1465,
+        1448,
+        1447
+      ],
+      "mejora": 0,
+      "retroceso": 1
+    },
+    "verde": {
+      "pares": 1453,
+      "ambas_correctas": [
+        1453,
+        1447,
+        1447
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "ocre": {
+      "pares": 12,
+      "ambas_correctas": [
+        12,
+        1,
+        0
+      ],
+      "mejora": 0,
+      "retroceso": 1
+    }
+  },
+  "right_top": {
+    "todos": {
+      "pares": 4014,
+      "ambas_correctas": [
+        4014,
+        4008,
+        4008
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "verde": {
+      "pares": 284,
+      "ambas_correctas": [
+        284,
+        282,
+        282
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "marfil": {
+      "pares": 3730,
+      "ambas_correctas": [
+        3730,
+        3726,
+        3726
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    }
+  },
+  "right_bottom": {
+    "todos": {
+      "pares": 339,
+      "ambas_correctas": [
+        329,
+        307,
+        306
+      ],
+      "mejora": 0,
+      "retroceso": 1
+    },
+    "verde": {
+      "pares": 216,
+      "ambas_correctas": [
+        216,
+        212,
+        212
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "marfil": {
+      "pares": 59,
+      "ambas_correctas": [
+        49,
+        45,
+        45
+      ],
+      "mejora": 0,
+      "retroceso": 0
+    },
+    "ocre": {
+      "pares": 64,
+      "ambas_correctas": [
+        64,
+        50,
+        49
+      ],
+      "mejora": 0,
+      "retroceso": 1
+    }
+  }
+}

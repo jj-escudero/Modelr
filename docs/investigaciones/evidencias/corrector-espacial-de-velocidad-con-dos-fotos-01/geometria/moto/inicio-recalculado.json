@@ -1,0 +1,36 @@
+{
+  "archivedJob" : "\/Users\/efecto_doppler\/Workspace\/Modelr-estudios\/fidelidad\/retexturizacion-integral\/pigmento-pareado\/continuidad\/revision-nativa-desde-shape-01\/moto-perfil-checkpoint-01\/paint",
+  "files" : {
+    "back-n.f32" : "1f0aa49c42991f34ca49fda7ce6fc03000f5ce2388febd8ea76ee711f52f33b9",
+    "back-p.f32" : "e0af7419420a01a46e697b3cd0c574c2c38cb077ddcf3b8857b644cf6c7eb686",
+    "back.png" : "030c1240e7df3e62261ebd18ebd3625256326579461706febce68ede48ca4c83",
+    "bottom-n.f32" : "3c8e8ba87f8f49aa79ceb0e45b89311253679a3cc5b8cf493e779f8b3ae662ea",
+    "bottom-p.f32" : "8baf14a23b4f3b9d7ea4c335142307846e80cd250b700998493b2f18aadceec5",
+    "bottom.png" : "ceb755c9c8d4f517c599a6f50370d63afd72aa69e05077085ef783a92a7ddeda",
+    "front-n.f32" : "4e5a7b75f3b4463df19403d582292286548d04d0d46c538fc0ce54619ecb2ed1",
+    "front-p.f32" : "7b2af0c4fd23c790a3327d9ffa7dab2648680808e360084d0fcd27b8dd53efa4",
+    "front.png" : "22e841a38bcbfd527ec0a5404811728c777f416d85bd8c58457ff0ddf6bff5dd",
+    "left-n.f32" : "5fb9df2e1c3baa2aa6dc47724e51f5fab90de9dbd245f5812f16df32c294f231",
+    "left-p.f32" : "89d82a521ec97b507ff148f1399eb8614afee54200bb1a72235e75957d96a1bb",
+    "left.png" : "03b43dfae80553d2534fcb0b521a23fd4b2c14d04a4f54208b015051a2f9b9c2",
+    "right-n.f32" : "4f892672b4e419e9baeca8fef5f1700b1205e724e87a03160ad18a38d1820eac",
+    "right-p.f32" : "ee3dd07a5a77ffce8d96da5e9323bbd64f0e9dfe28f24fbbb7d804822c6af6c4",
+    "right.png" : "ab9aa251bd4f3f9891cbacf973e55da39f6bb298da656e11043977f4d298ccf5",
+    "top-n.f32" : "9c289c0369e3ce3619273cb0d81b54ec1eba61f708debd225ea07ae0f6f9686e",
+    "top-p.f32" : "3492ba902c67d9d92c9ca9a4d92ae57cf758fd375e27bd7b4337f9a370db5093",
+    "top.png" : "7b3f6cfdc69c1f7ea1db95c417e813436bfc091661185c861dca6c29cbc14e5d"
+  },
+  "meshSHA" : "320ecad28985ecbbf240c62ed30c9dfd2ba4e5bf65b4d74775fc470e2b0ebd55",
+  "noiseSHA256" : "41ecf74aa4bda95a87d62ed2a56fc08fefd6d99fceede12ecdcc28976d89c77f",
+  "provenance" : "Recomputed from archived native target; not a new inference",
+  "schema" : 1,
+  "seed" : "2614823620",
+  "views" : [
+    "front",
+    "left",
+    "back",
+    "right",
+    "top",
+    "bottom"
+  ]
+}

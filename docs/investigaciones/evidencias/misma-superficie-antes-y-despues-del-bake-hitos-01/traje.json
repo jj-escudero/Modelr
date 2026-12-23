@@ -1,0 +1,156 @@
+{
+  "orden": [
+    "aprobado",
+    "nativo_hoja",
+    "nativo_bake0",
+    "nativo_padre",
+    "nativo_resultado"
+  ],
+  "archivos": {
+    "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/banco-neutro-y-valor-01/traje-6/experimental.glb": "db71ad5674513c6240b9c788b24020ecda54aa037a26732a514e270700f399b1",
+    "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/traje-seis-desde-shape-factorial-01/g4-s1714655987/paint/parent/checkpoint.glb": "b0c90057b207175f32266662042e3174b9f6803ce0aae1d76ace9018c82a4093",
+    "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/traje-seis-desde-shape-factorial-01/g4-s1714655987/paint/result/result.glb": "85cb3a0a9b42f014bc3db98da00a2ec0fbe2d72dcc89e952fc2819276d1ee785"
+  },
+  "pares": {
+    "front_left": {
+      "n": [
+        463,
+        8
+      ],
+      "bien_en_dos": [
+        7,
+        5,
+        7,
+        7,
+        7
+      ],
+      "falso_en_una": [
+        11,
+        63,
+        13,
+        14,
+        14
+      ]
+    },
+    "front_back": {
+      "n": [
+        0,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "front_right": {
+      "n": [
+        252,
+        56
+      ],
+      "bien_en_dos": [
+        33,
+        30,
+        37,
+        37,
+        37
+      ],
+      "falso_en_una": [
+        89,
+        105,
+        82,
+        91,
+        91
+      ]
+    },
+    "left_back": {
+      "n": [
+        445,
+        24
+      ],
+      "bien_en_dos": [
+        24,
+        24,
+        24,
+        24,
+        24
+      ],
+      "falso_en_una": [
+        22,
+        49,
+        27,
+        27,
+        27
+      ]
+    },
+    "left_right": {
+      "n": [
+        0,
+        0
+      ],
+      "bien_en_dos": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "falso_en_una": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "back_right": {
+      "n": [
+        480,
+        36
+      ],
+      "bien_en_dos": [
+        35,
+        36,
+        36,
+        36,
+        36
+      ],
+      "falso_en_una": [
+        33,
+        46,
+        33,
+        33,
+        33
+      ]
+    }
+  },
+  "totales": {
+    "n": [
+      1640,
+      124
+    ],
+    "bien_en_dos": [
+      99,
+      95,
+      104,
+      104,
+      104
+    ],
+    "falso_en_una": [
+      155,
+      263,
+      155,
+      165,
+      165
+    ]
+  }
+}

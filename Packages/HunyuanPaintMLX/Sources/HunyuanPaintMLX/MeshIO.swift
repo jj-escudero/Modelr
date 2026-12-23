@@ -2,6 +2,7 @@ import Foundation
 import MLX
 import ModelIO
 import Metal
+import simd
 
 /// Lightweight mesh loading for the Hunyuan paint pipeline.
 ///
@@ -18,13 +19,53 @@ public struct LoadedMesh {
     /// Original UVs in top-left (glTF) convention.
     public let uvs: [Float]?
 
-    public init(vertices: [Float], faces: [UInt32], uvs: [Float]? = nil) {
+    /// Optional authored vertex directions on the indexed source. Output only:
+    /// diffusion, projection and bake keep their own renderer normals.
+    public let authoredNormals: [Float]?
+
+    public init(vertices: [Float], faces: [UInt32], uvs: [Float]? = nil, authoredNormals: [Float]? = nil) {
+        self.authoredNormals = authoredNormals
         self.vertices = vertices
         self.faces = faces
         self.uvs = uvs
         self.vertexCount = vertices.count / 3
         self.faceCount = faces.count / 3
     }
+    /// Resolve bad/missing entries on the source topology, never across coincident
+    /// but separately indexed corners. Preserve each usable authored triple verbatim.
+    func outputNormals(sourceIDs: [UInt32]?) -> [Float] {
+        func vector(_ a: [Float], _ i: Int) -> SIMD3<Float> {
+            SIMD3(a[3*i], a[3*i+1], a[3*i+2])
+        }
+        func usable(_ v: SIMD3<Float>) -> Bool {
+            let square = simd_length_squared(v)
+            return square.isFinite && square > 1e-24
+        }
+        var normals = authoredNormals ?? []
+        if normals.count != vertices.count { normals = [] }
+        if normals.isEmpty || !(0..<vertexCount).allSatisfy({ usable(vector(normals, $0)) }) {
+            var sums = [SIMD3<Float>](repeating: .zero, count: vertexCount)
+            for f in 0..<faceCount {
+                let a = Int(faces[3*f]), b = Int(faces[3*f+1]), c = Int(faces[3*f+2])
+                let n = simd_cross(vector(vertices,b) - vector(vertices,a), vector(vertices,c) - vector(vertices,a))
+                sums[a] += n; sums[b] += n; sums[c] += n
+            }
+            if normals.isEmpty { normals = Array(repeating: 0, count: vertices.count) }
+            for i in 0..<vertexCount where !usable(vector(normals, i)) {
+                let n = usable(sums[i]) ? simd_normalize(sums[i]) : SIMD3<Float>(0, 0, 1)
+                normals[3*i] = n.x; normals[3*i+1] = n.y; normals[3*i+2] = n.z
+            }
+        }
+        guard let sourceIDs else { return normals }  // existing UV: identity
+        var mapped = [Float]()
+        mapped.reserveCapacity(3 * sourceIDs.count)
+        for id in sourceIDs {
+            let j = Int(id) * 3
+            mapped.append(normals[j]); mapped.append(normals[j+1]); mapped.append(normals[j+2])
+        }
+        return mapped
+    }
+
 }
 
 /// Load a mesh from `path`. Dispatches on file extension: `.obj` is parsed

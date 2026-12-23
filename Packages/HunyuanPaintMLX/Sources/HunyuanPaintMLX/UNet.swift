@@ -16,6 +16,13 @@ public struct PaintUNet {
     let hasClassEmbed: Bool
     let pbr: Bool
 
+    // PBRWrapper alone opts both passes in. RGB and all existing callers keep the legacy value.
+    var residualEpsilon: Float = 1e-6
+
+    func residual(_ h: MLXArray, _ path: String, _ temb: MLXArray) -> MLXArray {
+        L2D.resnet(h, w, path, temb: temb, groups: groups, eps: residualEpsilon)
+    }
+
     public init(_ weights: W, useMa: Bool = false, useRa: Bool = false,
                 useMda: Bool = false, useDino: Bool = false,
                 hasClassEmbed: Bool = false, pbr: Bool = false) {
@@ -37,7 +44,7 @@ public struct PaintUNet {
         for i in 0 ..< boc.count {
             let bp = "down_blocks.\(i)", isCross = i < boc.count - 1
             for l in 0 ..< layersPerBlock {
-                h = L2D.resnet(h, w, "\(bp).resnets.\(l)", temb: temb, groups: groups)
+                h = residual(h, "\(bp).resnets.\(l)", temb)
                 if isCross {
                     h = Attn.transformer2d(h, w, "\(bp).attentions.\(l)", heads: heads[i], dimHead: boc[i] / heads[i],
                                            context: ctx, useMa: useMa, useRa: useRa,
@@ -50,17 +57,17 @@ public struct PaintUNet {
             }
         }
 
-        h = L2D.resnet(h, w, "mid_block.resnets.0", temb: temb, groups: groups)
+        h = residual(h, "mid_block.resnets.0", temb)
         h = Attn.transformer2d(h, w, "mid_block.attentions.0", heads: heads.last!, dimHead: boc.last! / heads.last!,
                                context: ctx, useMa: useMa, useRa: useRa, layerName: "mid_0_0", xattn: xattn, pbr: pbr, useMda: useMda, useDino: useDino)
-        h = L2D.resnet(h, w, "mid_block.resnets.1", temb: temb, groups: groups)
+        h = residual(h, "mid_block.resnets.1", temb)
 
         let revBoc = Array(boc.reversed()), revHeads = Array(heads.reversed())
         for i in 0 ..< revBoc.count {
             let bp = "up_blocks.\(i)", isCross = i != 0
             for l in 0 ..< (layersPerBlock + 1) {
                 h = concatenated([h, res.removeLast()], axis: -1)
-                h = L2D.resnet(h, w, "\(bp).resnets.\(l)", temb: temb, groups: groups)
+                h = residual(h, "\(bp).resnets.\(l)", temb)
                 if isCross {
                     h = Attn.transformer2d(h, w, "\(bp).attentions.\(l)", heads: revHeads[i], dimHead: revBoc[i] / revHeads[i],
                                            context: ctx, useMa: useMa, useRa: useRa,

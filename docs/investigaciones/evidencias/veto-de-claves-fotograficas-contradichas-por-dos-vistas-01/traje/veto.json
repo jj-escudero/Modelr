@@ -1,0 +1,34 @@
+{
+  "32-front": {
+    "paresFilaClave": 0,
+    "filasConVeto": 0
+  },
+  "32-left": {
+    "paresFilaClave": 0,
+    "filasConVeto": 0
+  },
+  "32-back": {
+    "paresFilaClave": 0,
+    "filasConVeto": 0
+  },
+  "32-right": {
+    "paresFilaClave": 0,
+    "filasConVeto": 0
+  },
+  "64-front": {
+    "paresFilaClave": 4208,
+    "filasConVeto": 72
+  },
+  "64-left": {
+    "paresFilaClave": 0,
+    "filasConVeto": 0
+  },
+  "64-back": {
+    "paresFilaClave": 0,
+    "filasConVeto": 0
+  },
+  "64-right": {
+    "paresFilaClave": 305,
+    "filasConVeto": 5
+  }
+}

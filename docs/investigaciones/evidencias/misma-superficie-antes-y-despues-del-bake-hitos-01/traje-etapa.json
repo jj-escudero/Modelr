@@ -1,0 +1,166 @@
+{
+  "orden": "numero de camaras nativas que ya tenian el detalle antes de UV",
+  "pares": {
+    "front_left": {
+      "0": {
+        "total": 1,
+        "falla_tras_bake_y_post": 1,
+        "fallan_tambien_en_aprobado": 1,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 2,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 2
+      },
+      "2": {
+        "total": 5,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 5
+      }
+    },
+    "front_back": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "front_right": {
+      "0": {
+        "total": 14,
+        "falla_tras_bake_y_post": 14,
+        "fallan_tambien_en_aprobado": 14,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 12,
+        "falla_tras_bake_y_post": 4,
+        "fallan_tambien_en_aprobado": 4,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 8
+      },
+      "2": {
+        "total": 30,
+        "falla_tras_bake_y_post": 1,
+        "fallan_tambien_en_aprobado": 1,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 29
+      }
+    },
+    "left_back": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 24,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 24
+      }
+    },
+    "left_right": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      }
+    },
+    "back_right": {
+      "0": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "1": {
+        "total": 0,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 0
+      },
+      "2": {
+        "total": 36,
+        "falla_tras_bake_y_post": 0,
+        "fallan_tambien_en_aprobado": 0,
+        "aprobado_acierta": 0,
+        "acertadas_en_resultado": 36
+      }
+    }
+  },
+  "total": {
+    "0": {
+      "total": 15,
+      "falla_tras_bake_y_post": 15,
+      "fallan_tambien_en_aprobado": 15,
+      "aprobado_acierta": 0,
+      "acertadas_en_resultado": 0
+    },
+    "1": {
+      "total": 14,
+      "falla_tras_bake_y_post": 4,
+      "fallan_tambien_en_aprobado": 4,
+      "aprobado_acierta": 0,
+      "acertadas_en_resultado": 10
+    },
+    "2": {
+      "total": 95,
+      "falla_tras_bake_y_post": 1,
+      "fallan_tambien_en_aprobado": 1,
+      "aprobado_acierta": 0,
+      "acertadas_en_resultado": 94
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "j": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/orco",
+  "cap": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/controles-de-origen-reutilizables-sin-difusion-01/orco",
+  "reg": "/Users/efecto_doppler/Workspace/Modelr-estudios/fidelidad/retexturizacion-integral/pigmento-pareado/continuidad/revision-nativa-desde-shape-01/orco-ia-desde-padre-01/revision-ia-regional/calibracion/camaras-512",
+  "refs": [
+    "front",
+    "left",
+    "back",
+    "right"
+  ],
+  "teacher": false
+}

@@ -63,13 +63,13 @@ enum MeshExporter {
     /// next to `dest`. `metallicRoughness` affects GLB only (§4.8: PBR GLB carries
     /// albedo + metallic-roughness); the other formats have no standard slot for it.
     static func export(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil,
-                       format: MeshExportFormat, to dest: URL) throws {
+                       normalPNG: Data? = nil, format: MeshExportFormat, to dest: URL) throws {
         let mesh = try read(meshURL: meshURL, textureURL: texture,
                             metallicRoughnessURL: metallicRoughness)
         switch format {
         case .stl: try encodeSTL(mesh).write(to: dest)
         case .ply: try encodePLY(mesh).write(to: dest)
-        case .glb: try encodeGLB(mesh).write(to: dest)
+        case .glb: try encodeGLB(mesh, normalPNG: normalPNG).write(to: dest)
         case .obj:
             let dir = dest.deletingLastPathComponent()
             let base = dest.deletingPathExtension().lastPathComponent
@@ -265,7 +265,7 @@ enum MeshExporter {
 
     // MARK: - GLB (glTF 2.0 binary, single file with embedded PNG)
 
-    static func encodeGLB(_ mesh: MeshData) -> Data {
+    static func encodeGLB(_ mesh: MeshData, normalPNG: Data? = nil) -> Data {
         let n = mesh.vertCount
         let m3 = mesh.faceCount * 3
         let hasUV = mesh.rawUVs != nil && mesh.texturePNG != nil
@@ -299,6 +299,11 @@ enum MeshExporter {
             mrOffset = bin.count
             mrLen = mr.count
             bin.append(mr)
+        }
+        var normalOffset = 0
+        if hasMR, let normalPNG {
+            while bin.count % 4 != 0 { bin.append(0) }
+            normalOffset = bin.count; bin.append(normalPNG)
         }
         let bufferLen = bin.count       // logical buffer length (unpadded)
         while bin.count % 4 != 0 { bin.append(0) }     // pad chunk to 4 bytes
@@ -371,7 +376,14 @@ enum MeshExporter {
                 pbr["roughnessFactor"] = 1.0
             }
             primitive["material"] = 0
-            json["materials"] = [["name": "painted", "pbrMetallicRoughness": pbr]]
+            var material: [String:Any] = ["name": "painted", "pbrMetallicRoughness": pbr]
+            if hasMR, let normalPNG {
+                material["normalTexture"] = ["index": textures.count, "texCoord": 0, "scale": 1]
+                textures.append(["sampler": 0, "source": images.count])
+                images.append(["bufferView": nextBV, "mimeType": "image/png"])
+                bufferViews.append(["buffer": 0, "byteOffset": normalOffset, "byteLength": normalPNG.count])
+            }
+            json["materials"] = [material]
             json["textures"] = textures
             json["images"] = images
             json["samplers"] = [["magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497]]

@@ -1,0 +1,370 @@
+{
+  "orco": {
+    "totales": {
+      "perdidas": {
+        "raw": 344,
+        "alpha_only": 344,
+        "resize_only": 344,
+        "resize_and_alpha": 344,
+        "native_png": 344
+      },
+      "conservadas": {
+        "raw": 365,
+        "alpha_only": 365,
+        "resize_only": 365,
+        "resize_and_alpha": 365,
+        "native_png": 365
+      },
+      "ausencia": {
+        "raw": 0,
+        "alpha_only": 0,
+        "resize_only": 3,
+        "resize_and_alpha": 3,
+        "native_png": 3
+      }
+    },
+    "casos": []
+  },
+  "robot": {
+    "totales": {
+      "perdidas": {
+        "raw": 201,
+        "alpha_only": 201,
+        "resize_only": 192,
+        "resize_and_alpha": 192,
+        "native_png": 190
+      },
+      "conservadas": {
+        "raw": 320,
+        "alpha_only": 320,
+        "resize_only": 320,
+        "resize_and_alpha": 320,
+        "native_png": 320
+      },
+      "ausencia": {
+        "raw": 0,
+        "alpha_only": 0,
+        "resize_only": 4,
+        "resize_and_alpha": 4,
+        "native_png": 5
+      }
+    },
+    "casos": [
+      [
+        "left_back_perdidas",
+        [
+          86312,
+          86320,
+          86153,
+          86170
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          86824,
+          86832,
+          86665,
+          86682
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          87849,
+          87857,
+          87692,
+          87708
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          89897,
+          89905,
+          89743,
+          89758
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          128283,
+          128291,
+          128207,
+          128216
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          81704,
+          85800,
+          81548,
+          85641
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          82216,
+          86312,
+          82060,
+          86153
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          82218,
+          86314,
+          82063,
+          86157
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          82728,
+          86824,
+          82571,
+          86665
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "left_back_perdidas",
+        [
+          83240,
+          87336,
+          83083,
+          87177
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          0
+        ]
+      ],
+      [
+        "back_top_perdidas",
+        [
+          82309,
+          82317,
+          119930,
+          119922
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ]
+    ]
+  },
+  "traje": {
+    "totales": {
+      "perdidas": {
+        "raw": 15,
+        "alpha_only": 15,
+        "resize_only": 9,
+        "resize_and_alpha": 8,
+        "native_png": 8
+      },
+      "conservadas": {
+        "raw": 92,
+        "alpha_only": 92,
+        "resize_only": 91,
+        "resize_and_alpha": 91,
+        "native_png": 91
+      },
+      "ausencia": {
+        "raw": 0,
+        "alpha_only": 0,
+        "resize_only": 8,
+        "resize_and_alpha": 7,
+        "native_png": 7
+      }
+    },
+    "casos": [
+      [
+        "front_left_perdidas",
+        [
+          28954,
+          33050,
+          28909,
+          32998
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "front_right_perdidas",
+        [
+          30437,
+          34533,
+          30482,
+          34589
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "front_right_perdidas",
+        [
+          34533,
+          38629,
+          34589,
+          38671
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "front_right_perdidas",
+        [
+          35045,
+          39141,
+          35100,
+          39182
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "front_right_perdidas",
+        [
+          86242,
+          90338,
+          86286,
+          90382
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "front_right_perdidas",
+        [
+          104676,
+          108772,
+          104715,
+          108813
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        "front_right_perdidas",
+        [
+          105188,
+          109284,
+          105227,
+          109325
+        ],
+        [
+          1,
+          1,
+          1,
+          0,
+          0
+        ]
+      ]
+    ]
+  }
+}

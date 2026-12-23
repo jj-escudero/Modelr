@@ -1,0 +1,69 @@
+{
+  "vistas": {
+    "front": {
+      "endpoints": 9127,
+      "rgb_registration_p50_95_99": [
+        0.167,
+        0.373,
+        0.441
+      ]
+    },
+    "left": {
+      "endpoints": 9220,
+      "rgb_registration_p50_95_99": [
+        0.149,
+        0.388,
+        0.452
+      ]
+    },
+    "back": {
+      "endpoints": 8243,
+      "rgb_registration_p50_95_99": [
+        0.132,
+        0.377,
+        0.453
+      ]
+    },
+    "right": {
+      "endpoints": 8786,
+      "rgb_registration_p50_95_99": [
+        0.209,
+        0.39,
+        0.45
+      ]
+    },
+    "top": {
+      "endpoints": 11776,
+      "rgb_registration_p50_95_99": [
+        0.15,
+        0.386,
+        0.454
+      ]
+    },
+    "bottom": {
+      "endpoints": 1052,
+      "rgb_registration_p50_95_99": [
+        0.242,
+        0.417,
+        0.464
+      ]
+    }
+  },
+  "tests_n_original_nativo": {
+    "perdidas": [
+      201,
+      201,
+      190
+    ],
+    "conservadas": [
+      320,
+      320,
+      320
+    ],
+    "ausencia": [
+      23563,
+      0,
+      5
+    ]
+  }
+}

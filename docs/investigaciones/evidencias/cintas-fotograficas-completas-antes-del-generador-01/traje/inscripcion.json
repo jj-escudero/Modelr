@@ -1,0 +1,26 @@
+{
+  "front": {
+    "candidatos": 425,
+    "corroborados": 3,
+    "bloques16": 1,
+    "bloques_solo_foto": 31
+  },
+  "left": {
+    "candidatos": 7,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 5
+  },
+  "back": {
+    "candidatos": 36,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 6
+  },
+  "right": {
+    "candidatos": 11,
+    "corroborados": 1,
+    "bloques16": 1,
+    "bloques_solo_foto": 8
+  }
+}

@@ -4,7 +4,7 @@ import MLX
 
 // Standalone QA helper for the existing six orthographic PBR cameras (not an app target).
 let args = CommandLine.arguments
-precondition(args.count == 6, "helper prepare|bake mesh.tmesh workdir viewSize atlasSize")
+precondition(args.count == 6, "helper prepare|observations|bake mesh.tmesh workdir viewSize atlasSize")
 let mode=args[1], dir=URL(fileURLWithPath:args[3],isDirectory:true)
 let n=Int(args[4])!, t=Int(args[5])!
 let raw=try Data(contentsOf:URL(fileURLWithPath:args[2]))
@@ -35,6 +35,20 @@ if mode=="prepare" {
     for (name,field) in [("pos",pos),("nrm",norm)] {
         try dump(take(field.reshaped([-1,3]),MLXArray(ids),axis:0).asArray(Float.self),name+".bin")
     }
+ } else if mode=="observations" {
+    // Reconstruct visibility using the actual bake, without inference or fake decoder colours.
+    let indexData=try Data(contentsOf:dir.appendingPathComponent("index.bin"))
+    let ids=indexData.withUnsafeBytes { Array($0.bindMemory(to:Int32.self)) }
+    let indices=MLXArray(ids)
+    let zeros6=e.map { _ in MLX.zeros([n,n,3]) }
+    var writeError:Error?
+    let (_,coverage)=r.bakeMulti([zeros6],e,a,textureSize:t,weights:wt,centeredSamples:true,observation:{ i,y,x,w,surface in
+        if writeError != nil {return}
+        let samples=stacked([y,x,w.reshaped([-1])].map { take($0,indices,axis:0) },axis:1)
+        do {try dump(samples.asArray(Float.self),"obs"+String(i)+".bin")} catch {writeError=error}
+    })
+    if let writeError {throw writeError}
+    try dump(coverage.asType(.uint8).asArray(UInt8.self),"coverage.bin")
 } else {
     precondition(mode=="bake")
     let tiles=["original","corrected"].map { folder in e.indices.map { prepRGB(dir.appendingPathComponent("\(folder)/\($0).png").path,n) } }

@@ -10,7 +10,7 @@ from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 from sklearn.cluster import MiniBatchKMeans
 from scipy.sparse.linalg import factorized
-import argparse
+import argparse, hashlib
 
 parser=argparse.ArgumentParser(description="Extend reference materials over uncovered Modelr PBR surface texels; never edit covered texels.")
 for arg in ("mesh","albedo","covered","holes","output"):
@@ -23,11 +23,25 @@ known=np.asarray(Image.open(args.covered).convert("L"))>128
 holes=np.asarray(Image.open(args.holes).convert("L"))>128
 if known.shape!=(n,n) or holes.shape!=known.shape or B.shape!=(n,n,3) or np.any(holes&known):
  parser.error("Expected square matching maps and disjoint coverage / holes.")
-rng=np.random.default_rng(42); samples=[]
-for path in args.references:
- im=np.asarray(Image.open(path).convert("RGBA"));fg=im[:,:,:3][im[:,:,3]>250]
- if not len(fg): parser.error(f"No opaque foreground in {path}")
- samples.append(fg[rng.choice(len(fg),20000)])
+def material_reference_samples(paths):
+ """One independent vote per distinct observation used by this palette."""
+ rng=np.random.default_rng(42);samples=[];seen=set()
+ for path in paths:
+  with Image.open(path) as source:
+   im=np.asarray(source.convert("RGBA"))
+  mask=im[:,:,3]>250;fg=im[:,:,:3][mask]
+  if not len(fg):raise ValueError(f"No opaque foreground in {path}")
+  # The palette never observes RGB outside this mask. Ignore it also when
+  # identifying re-encodings. Keep draw order untouched for distinct guides.
+  signature=hashlib.sha256(np.asarray(im.shape[:2],'<u8').tobytes())
+  signature.update(np.packbits(mask).tobytes());signature.update(fg)
+  key=signature.digest()
+  if key in seen:continue
+  seen.add(key);samples.append(fg[rng.choice(len(fg),20000)])
+ return samples
+
+try:samples=material_reference_samples(args.references)
+except ValueError as exc:parser.error(str(exc))
 # Perceptual coordinates: use only the references to learn appearance clusters.
 def feature(rgb):
  x=rgb.astype(float)/255; x=np.where(x<.04045,x/12.92,((x+.055)/1.055)**2.4)
@@ -40,8 +54,60 @@ V=np.frombuffer(d,'<f4',nv*3,8).reshape(-1,3);uv=np.frombuffer(d,'<f4',nv*2,8+nv
 if F.max()>=nv or not np.isfinite(V).all() or not np.isfinite(uv).all() or uv.min()<0 or uv.max()>1: parser.error("Invalid indices, vertices or UVs")
 # Uniform triangle subdivision with welded edge nodes: propagation follows topology, not ambient distance.
 s=max(1,min(9,int(np.sqrt(320000/max(nf,1)))));ij=[(i,j) for i in range(s+1) for j in range(s+1-i)];idx={k:t for t,k in enumerate(ij)};w=np.array([(1-(i+j)/s,i/s,j/s) for i,j in ij]);local=cKDTree(w)
-world=np.einsum('lc,fcd->fld',w,V[F]); _,invid=np.unique(np.round(world.reshape(-1,3),6),axis=0,return_inverse=True)
-ids=invid.reshape(nf,-1);N=invid.max()+1
+# Construct subdivision node identities from triangle incidence, never from
+# the sampled position. Equal interior positions are not proof of adjacency.
+def subdivision_nodes(V,F,s,ij):
+ nf=len(F)
+ _,vertex_id=np.unique(V,axis=0,return_inverse=True)
+ corners=vertex_id.reshape(-1)[F]
+ nxt=np.roll(corners,-1,axis=1)
+ pairs=np.stack((np.minimum(corners,nxt),np.maximum(corners,nxt)),axis=-1)
+ unique_edges,edge_id=np.unique(pairs.reshape(-1,2),axis=0,return_inverse=True)
+ edge_id=edge_id.reshape(nf,3)
+ # Exact position adjacency is ambiguous at non-manifold contacts. Preserve
+ # only pairs established by the actual indexed mesh there. Isolated split
+ # seam incidences and explicitly non-manifold edges must not share donors.
+ edge_count=np.bincount(edge_id.ravel(),minlength=len(unique_edges))
+ ambiguous=edge_count[edge_id]>2
+ if ambiguous.any():
+  raw_next=np.roll(F,-1,axis=1)
+  raw_pairs=np.stack((np.minimum(F,raw_next),np.maximum(F,raw_next)),axis=-1)
+  _,raw_group,raw_count=np.unique(raw_pairs[ambiguous],axis=0,return_inverse=True,return_counts=True)
+  raw_group=raw_group.ravel()
+  explicit_pair=raw_count[raw_group]==2
+  isolated=len(unique_edges)+len(raw_count)+np.arange(len(raw_group))
+  edge_id[ambiguous]=np.where(explicit_pair,len(unique_edges)+raw_group,isolated)
+ nedge=int(edge_id.max())+1
+ # At a vertex, weld only along an incident, shared, nondegenerate edge.
+ # Separate fans can touch at the same vertex even on one connected mesh.
+ corner_ids=np.arange(nf*3).reshape(nf,3)
+ start=corners<nxt
+ valid=corners!=nxt
+ side=3*nf+2*edge_id
+ row=np.concatenate((corner_ids[valid],np.roll(corner_ids,-1,axis=1)[valid]))
+ col=np.concatenate(((side+~start)[valid],(side+start)[valid]))
+ total=3*nf+2*nedge
+ graph=sparse.coo_matrix((np.ones(len(row),dtype=bool),(row,col)),shape=(total,total))
+ nfan,fan=connected_components(graph,directed=False)
+ fan=fan[:nf*3].reshape(nf,3)
+ edge_end=nfan+nedge*(s-1)
+ ids=np.empty((nf,len(ij)),dtype=np.int64)
+ for t,(i,j) in enumerate(ij):
+  bary=(s-i-j,i,j)
+  if s in bary: ids[:,t]=fan[:,bary.index(s)]
+  elif 0 in bary:
+   e=(bary.index(0)+1)%3
+   step=bary[(e+1)%3]
+   pos=np.where(start[:,e],step,s-step)
+   ids[:,t]=nfan+edge_id[:,e]*(s-1)+pos-1
+   # A collapsed edge has no two distinct endpoints; don't join other faces.
+   bad=~valid[:,e]
+   ids[bad,t]=edge_end+np.flatnonzero(bad)*len(ij)+t
+  else: ids[:,t]=edge_end+np.arange(nf)*len(ij)+t
+ return np.unique(ids,return_inverse=True)[1].reshape(ids.shape)
+
+world=np.einsum('lc,fcd->fld',w,V[F])
+ids=subdivision_nodes(V,F,s,ij);invid=ids.ravel();N=invid.max()+1
 edges=np.array([(t,idx[(i+di,j+dj)]) for t,(i,j) in enumerate(ij) for di,dj in [(1,0),(0,1),(1,-1)] if (i+di,j+dj) in idx])
 a=ids[:,edges[:,0]].ravel();b=ids[:,edges[:,1]].ravel()
 length=np.linalg.norm(world[:,edges[:,0]]-world[:,edges[:,1]],axis=2).ravel()

@@ -1,0 +1,12 @@
+{
+  "32": {
+    "total": 67,
+    "retiradas": 7,
+    "retenidas": 60
+  },
+  "64": {
+    "total": 275,
+    "retiradas": 7,
+    "retenidas": 268
+  }
+}

@@ -1,0 +1,41 @@
+--- spatial
++++ interior
+@@ -355,7 +355,7 @@
+         // Never feed an RGB target into the metallic/roughness channel.
+         let order=["front","left","back","right","top","bottom"]
+         let paths=diffusionReferencePaths.merging(["front":imagePath]) { _,new in new }
+-        var rgbGuides=[MLXArray](), maskGuides=[MLXArray]()
++        var rgbGuides=[MLXArray](), maskGuides=[MLXArray](), interiors=[MLXArray]()
+         for (i,key) in order.enumerated() {
+             guard let path=paths[key], let bounds=controlRenderer.projectedBounds(elevs[i],azims[i],res),
+                   let aligned=ImageX.alignedReference(path,size:res,bounds:bounds,silhouette:controlRenderer.silhouette(elevs[i],azims[i],size:256))
+@@ -368,6 +368,19 @@
+             let eroded=minimum(pooled,minimum(minimum(roll(pooled,shift:1,axis:0),roll(pooled,shift:-1,axis:0)),
+                                              minimum(roll(pooled,shift:1,axis:1),roll(pooled,shift:-1,axis:1))))
+             maskGuides.append(clip((eroded-0.8)*5,min:0,max:1))
++            // A broad flat guide patch has far less ambiguity about pigment than
++            // a silhouette, thin trim or specular edge. Use it for layout only.
++            let blocks=aligned.rgb.reshaped([h,8,h,8,3])
++            let avg=mean(blocks,axes:[1,3])
++            let rms=sqrt(maximum(mean(blocks*blocks,axes:[1,3])-avg*avg,0))
++            var variation=rms.max(axis:2,keepDims:true)
++            for axis in [0,1] {
++                for shift in [-1,1] {
++                    let jump=abs(avg-roll(avg,shift:shift,axis:axis)).max(axis:2,keepDims:true)
++                    variation=maximum(variation,jump)
++                }
++            }
++            interiors.append(clip((0.12-variation)*12,min:0,max:1))
+         }
+         let spatialTarget=enc(rgbGuides), guideMask=stacked(maskGuides)
+         eval(spatialTarget,guideMask)
+@@ -389,7 +402,8 @@
+             // Intervene during layout and detail formation, release the last step.
+             let fraction=Float(i)/Float(max(1,steps-1))
+             let strength:Float=(fraction>=0.2 && fraction<=0.9) ? 0.38 : 0
+-            let correction=strength*guideMask*clip(predicted-spatialTarget,min:-1.6,max:1.6)/noise
++            let broad:Float=(fraction>=0.1 && fraction<=0.9) ? 0.62 : 0
++            let correction=(strength+broad*stacked(interiors))*guideMask*clip(predicted-spatialTarget,min:-2.2,max:2.2)/noise
+             let guided=stacked([velocity[0,0]+correction,velocity[0,1]]).expandedDimensions(axis:0)
+             latents=sched.step(guided,t,latents);eval(latents)
+             onProgress?("Painting (\(i+1)/\(ts.count))", 0.15 + 0.6 * Float(i + 1) / Float(ts.count))

@@ -1,0 +1,62 @@
+{
+  "front_left": [
+    177,
+    2645
+  ],
+  "front_back": [
+    0,
+    0
+  ],
+  "front_right": [
+    136,
+    2616
+  ],
+  "front_top": [
+    0,
+    3380
+  ],
+  "front_bottom": [
+    0,
+    1
+  ],
+  "left_back": [
+    123,
+    2157
+  ],
+  "left_right": [
+    0,
+    0
+  ],
+  "left_top": [
+    49,
+    3422
+  ],
+  "left_bottom": [
+    7,
+    72
+  ],
+  "back_right": [
+    73,
+    1614
+  ],
+  "back_top": [
+    2,
+    3128
+  ],
+  "back_bottom": [
+    2,
+    498
+  ],
+  "right_top": [
+    32,
+    3951
+  ],
+  "right_bottom": [
+    15,
+    79
+  ],
+  "top_bottom": [
+    0,
+    0
+  ]
+}

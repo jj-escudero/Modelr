@@ -2,7 +2,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-def gate(work,obsdir,sheet,orig,proposal,mode='mr'):
+def compatible_edits(a,b):
+ # Agreement on the proposed colour is insufficient: moving two different old
+ # materials to that colour can involve opposite corrections. Do not propagate
+ # support across such a boundary. Magnitude may taper at the edge of a stain.
+ norm=np.linalg.norm(a,axis=-1)*np.linalg.norm(b,axis=-1)
+ return (norm>0)&((a*b).sum(axis=-1)>.65*norm)
+
+def gate(work,obsdir,sheet,orig,proposal,mode='mr',*,coherent_paths=False,diagnostics=None):
  rd=lambda f: np.array(Image.open(f).convert('RGB')).astype('f')
  idx=np.fromfile(work/'index.bin',np.int32)
  old=rd(orig);new=rd(proposal);side=sheet.height
@@ -37,6 +44,7 @@ def gate(work,obsdir,sheet,orig,proposal,mode='mr'):
  n=len(old);S=np.zeros(n*n,bool);P=S.copy();S[idx]=seed;P[idx]=potential
  S=S.reshape(n,n);P=P.reshape(n,n)
  xyz=np.zeros((n*n,3),'f');xyz[idx]=np.fromfile(work/'pos.bin','f').reshape(-1,3);xyz=xyz.reshape(n,n,3)
+ edits=(new[:,:,used]-old[:,:,used]) if coherent_paths else None
  links=[]
  for axis in (0,1):
   l=[slice(None)]*2;r=l.copy();l[axis]=slice(None,-1);r[axis]=slice(1,None);l,r=tuple(l),tuple(r)
@@ -53,13 +61,24 @@ def gate(work,obsdir,sheet,orig,proposal,mode='mr'):
   for l,r,link in links:
    dnew=np.max(abs(new[l][:,:,used]-new[r][:,:,used]),axis=2)
    link=link&(dnew<=24)
+   if coherent_paths:link &= compatible_edits(edits[l],edits[r])
    if not link.any():continue
    a=key[l][link];b=key[r][link]
    d=np.maximum(np.linalg.norm(xyz[l][link]-xyz[r][link],axis=1),1e-6)
    rr.extend([a,b]);cc.extend([b,a]);dd.extend([d,d])
   if rr:
    A=coo_matrix((np.concatenate(dd),(np.concatenate(rr),np.concatenate(cc))),shape=(N,N)).tocsr()
-   dist=dijkstra(A,indices=key[S],min_only=True,limit=.03)
-   S.ravel()[flat]=np.isfinite(dist)
+   if coherent_paths:
+    dist,_,source=dijkstra(A,indices=key[S],min_only=True,limit=.03,return_predecessors=True)
+    reached=np.isfinite(dist);i=np.flatnonzero(reached);vectors=edits.reshape(n*n,-1)[flat]
+    # The source of a connected path must also agree; local comparisons alone
+    # permit arbitrarily large rotations through a chain of small changes.
+    reached[i]&=compatible_edits(vectors[i],vectors[source[i]])
+    S.ravel()[flat]=reached
+   else:
+    dist=dijkstra(A,indices=key[S],min_only=True,limit=.03)
+    S.ravel()[flat]=np.isfinite(dist)
+ if diagnostics is not None:
+  diagnostics.update(seed=seed.copy(),accepted=S.ravel()[idx].copy())
  out=old.copy();out[S]=new[S]
  return Image.fromarray(out.astype(np.uint8)),(int(seed.sum()),int(S.sum()))

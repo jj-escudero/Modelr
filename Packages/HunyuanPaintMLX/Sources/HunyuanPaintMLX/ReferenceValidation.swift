@@ -21,8 +21,12 @@ enum ReferenceValidation {
         }
         for i in colors.indices {
             if isCancelled() { throw CancellationError() }
-            let lookup=target.texturedView(elevations[i],angles[i],res,atlasSize:size)
-            let ref=resize(colors[i]), mask=(lookup.mask .&& (resize(masks[i]) .> 0.98)).asType(.float32)
+            let lookup=target.texturedView(elevations[i],angles[i],res,atlasSize:size,includeSurface:dense != nil)
+            let comparable: MLXArray
+            if let dense, let surface = lookup.surface {
+                comparable = target.referenceVisibility(surface, from:dense, elevation:elevations[i], azimuth:angles[i])
+            } else { comparable = lookup.mask }
+            let ref=resize(colors[i]), mask=(comparable .&& (resize(masks[i]) .> 0.98)).asType(.float32)
             let diff=ref-lookup.sample(atlas), count=sum(mask).item(Float.self)
             let before=error(diff,mask,count)
             // Bound the update: disagreement at a logo edge is not permission to repaint the material.

@@ -1,0 +1,41 @@
+--- interior
++++ narrow
+@@ -367,7 +367,28 @@
+             let pooled=mean(mask.reshaped([h,8,h,8,1]),axes:[1,3])
+             let eroded=minimum(pooled,minimum(minimum(roll(pooled,shift:1,axis:0),roll(pooled,shift:-1,axis:0)),
+                                              minimum(roll(pooled,shift:1,axis:1),roll(pooled,shift:-1,axis:1))))
+-            maskGuides.append(clip((eroded-0.8)*5,min:0,max:1))
++            let originalMask=clip((eroded-0.8)*5,min:0,max:1)
++            // Recover some narrow, genuinely registered foreground; do not lower
++            // the erosion threshold everywhere or invent a correspondence at an edge.
++            let meshMask=MLXArray(raw).asType(.float32).reshaped([res,res,1])
++            let both=pooled, union=mean(maximum(aligned.mask,meshMask).reshaped([h,8,h,8,1]),axes:[1,3])
++            var localIntersection=both, localUnion=union
++            for ax in [0,1] {
++                for off in [-1,1] {
++                    localIntersection=localIntersection+roll(both,shift:off,axis:ax)
++                    localUnion=localUnion+roll(union,shift:off,axis:ax)
++                }
++            }
++            let agreement=localIntersection/maximum(localUnion,0.001)
++            let g0=aligned.rgb*mask
++            let fgMean=mean(g0.reshaped([h,8,h,8,3]),axes:[1,3])/maximum(both,0.001)
++            let fgSq=mean((aligned.rgb*g0).reshaped([h,8,h,8,3]),axes:[1,3])/maximum(both,0.001)
++            let fgNoise=sqrt(maximum(fgSq-fgMean*fgMean,0)).max(axis:2,keepDims:true)
++            let fractionOK=clip((both-0.60)*3.3,min:0,max:1)
++            let registerOK=clip((agreement-0.83)*6.7,min:0,max:1)
++            let colourOK=clip((0.16-fgNoise)*10,min:0,max:1)
++            let narrow=fractionOK*registerOK*colourOK*(1-originalMask)
++            maskGuides.append(maximum(originalMask,narrow))
+             // A broad flat guide patch has far less ambiguity about pigment than
+             // a silhouette, thin trim or specular edge. Use it for layout only.
+             let blocks=aligned.rgb.reshaped([h,8,h,8,3])
+@@ -380,7 +401,7 @@
+                     variation=maximum(variation,jump)
+                 }
+             }
+-            interiors.append(clip((0.12-variation)*12,min:0,max:1))
++            interiors.append(maximum(clip((0.12-variation)*12,min:0,max:1),0.85*narrow))
+         }
+         let spatialTarget=enc(rgbGuides), guideMask=stacked(maskGuides)
+         eval(spatialTarget,guideMask)

@@ -1,0 +1,14 @@
+{
+  "left": {
+    "pixels": 98,
+    "cells": 8
+  },
+  "back": {
+    "pixels": 62,
+    "cells": 6
+  },
+  "right": {
+    "pixels": 495,
+    "cells": 29
+  }
+}

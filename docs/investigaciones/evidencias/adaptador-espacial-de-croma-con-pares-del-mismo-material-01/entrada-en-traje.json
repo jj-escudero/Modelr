@@ -1,0 +1,31 @@
+{
+  "front": {
+    "n": 0,
+    "max": 0.0
+  },
+  "left": {
+    "n": 123,
+    "rms_delta_relativo": 0.4140947163105011,
+    "coseno_mediano": 0.9751865267753601
+  },
+  "back": {
+    "n": 123,
+    "rms_delta_relativo": 0.35461631417274475,
+    "coseno_mediano": 0.9826187491416931
+  },
+  "right": {
+    "n": 220,
+    "rms_delta_relativo": 0.3690701425075531,
+    "coseno_mediano": 0.9779531955718994
+  },
+  "top": {
+    "n": 122,
+    "rms_delta_relativo": 0.3608095347881317,
+    "coseno_mediano": 0.9868834018707275
+  },
+  "bottom": {
+    "n": 50,
+    "rms_delta_relativo": 0.3778473436832428,
+    "coseno_mediano": 0.9682772159576416
+  }
+}

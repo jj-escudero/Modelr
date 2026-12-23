@@ -1,0 +1,38 @@
+{
+  "front": {
+    "candidatos": 109,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 39
+  },
+  "left": {
+    "candidatos": 62,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 26
+  },
+  "back": {
+    "candidatos": 63,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 30
+  },
+  "right": {
+    "candidatos": 88,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 26
+  },
+  "top": {
+    "candidatos": 5,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 3
+  },
+  "bottom": {
+    "candidatos": 202,
+    "corroborados": 0,
+    "bloques16": 0,
+    "bloques_solo_foto": 47
+  }
+}

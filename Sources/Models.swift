@@ -437,16 +437,16 @@ struct Project: Identifiable, Codable, Hashable {
         if paintAdvanced {
             return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
                                  tex: paintTex, superres: paintSuperres, faces: paintFaces,
-                                 seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 seed: paintSeed, projectReferences: paintModel == .small || paintProjectReferences, denseBake: paintDenseBake,
                                  repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
-                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
+                                 diffusionReferences: paintModel == .large)
         }
         let q = paintQuality
         return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
                              superres: q.superres, faces: q.faces, seed: nil,
-                             projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                             projectReferences: paintModel == .small || paintProjectReferences, denseBake: paintDenseBake,
                                  repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
-                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
+                                 diffusionReferences: paintModel == .large)
     }
 }
 

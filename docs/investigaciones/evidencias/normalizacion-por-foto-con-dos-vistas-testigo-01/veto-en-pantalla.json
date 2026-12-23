@@ -1,0 +1,71 @@
+{
+  "left_back": {
+    "left": {
+      "UV": 143,
+      "screenPixels": 30,
+      "deltaRGBp50_p95": [
+        13.166666984558105,
+        44.11666736602782
+      ]
+    },
+    "back": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    },
+    "recorte": [
+      "left",
+      246,
+      15,
+      322,
+      75
+    ]
+  },
+  "left_top": {
+    "left": {
+      "UV": 86,
+      "screenPixels": 16,
+      "deltaRGBp50_p95": [
+        25.666666984558105,
+        47.000000953674316
+      ]
+    },
+    "top": {
+      "UV": 0,
+      "screenPixels": 0,
+      "deltaRGBp50_p95": []
+    },
+    "recorte": [
+      "left",
+      239,
+      -2,
+      315,
+      58
+    ]
+  },
+  "back_right": {
+    "back": {
+      "UV": 7,
+      "screenPixels": 3,
+      "deltaRGBp50_p95": [
+        7.333333492279053,
+        7.633333206176758
+      ]
+    },
+    "right": {
+      "UV": 136,
+      "screenPixels": 28,
+      "deltaRGBp50_p95": [
+        25.666666984558105,
+        35.88333377838135
+      ]
+    },
+    "recorte": [
+      "right",
+      164,
+      25,
+      240,
+      85
+    ]
+  }
+}

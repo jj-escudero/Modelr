@@ -359,7 +359,7 @@ final class AppRuntime {
         var originalTriangleCount: Int?
         run = shapeEngine.generate(
             imageURL: staged.input,
-            extraViews: staged.extraViews,
+            extraViews: staged.settings.model == .multiview ? staged.extraViews.filter { ["left", "back", "right"].contains($0.key) } : [:],
             output: staged.mesh,
             weightsURL: weights,
             quantize: staged.settings.quant.flag,

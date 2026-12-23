@@ -1,0 +1,76 @@
+{
+  "columnas": [
+    "n",
+    "mejor",
+    "nativo",
+    "ventana",
+    "nativo_no_ventana_si",
+    "nativo_si_ventana_no"
+  ],
+  "medidas": {
+    "positivas": [
+      177,
+      40,
+      31,
+      24,
+      10,
+      17
+    ],
+    "ausencia": [
+      10887,
+      538,
+      912,
+      158,
+      17,
+      771
+    ],
+    "perdidas": [
+      96,
+      0,
+      0,
+      2,
+      2,
+      0
+    ],
+    "conservadas": [
+      30,
+      30,
+      30,
+      13,
+      0,
+      17
+    ]
+  },
+  "camara": {
+    "front": {
+      "reprojection_p99": 0.08040867194602691,
+      "pixels": 36534,
+      "error3d_p95": 0.0001671155187068507
+    },
+    "left": {
+      "reprojection_p99": 0.07458042197189005,
+      "pixels": 25269,
+      "error3d_p95": 0.0002787837292999029
+    },
+    "back": {
+      "reprojection_p99": 0.07631524225925886,
+      "pixels": 36460,
+      "error3d_p95": 0.00012856608373112977
+    },
+    "right": {
+      "reprojection_p99": 0.07853170448531387,
+      "pixels": 25278,
+      "error3d_p95": 0.00028388455393724144
+    },
+    "top": {
+      "reprojection_p99": 0.060043493520696746,
+      "pixels": 29291,
+      "error3d_p95": 7.407512748613954e-05
+    },
+    "bottom": {
+      "reprojection_p99": 0.0629769078495888,
+      "pixels": 28779,
+      "error3d_p95": 0.00010290065256413072
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "shape_control": "647c7f1703dcd3b88d38b302f6187854b360d8ae6da9d9983d5656c87fa577a4",
+  "padre_de_QA": "7ef296bd206270c9c202f3f3f984944dd5a97813b0102a88d38fe0c63d9e6690",
+  "buffers_identicos_entre_archivos_previos": {
+    "position": true,
+    "normal": false,
+    "uv": true,
+    "indices": true
+  },
+  "captura": "94f4f83f82762c7844ece850645f92724cdf53f562781f8a95d849fe717ffd01",
+  "guia_control": {
+    "back-n.f32": "6c0170c0133c9832703a8e978b10056049ba6f39443a93822d6edd8d2d8bea98",
+    "back-p.f32": "d474e2863fcd5c64840d4c81e767dbc25730394dd72ee8cdd56b98ad3e57bd9b",
+    "back.png": "8157882c46352488f73576ad8960e7937b65601a6811df2ca9b99c2f9bfaa5db",
+    "bottom-n.f32": "7e3c0f43ccc082a679505b9d060f50b7b4fca3c8c2d459208057363b151da287",
+    "bottom-p.f32": "bbac4ec233469c20199cbb6c68557b0ec20f5f59ea226a2d7ca13bc26fb5d62d",
+    "bottom.png": "5b434dc35e42bc0b948758f112ff0b43b9e99fc3d920f55e87a8a615d12783fe",
+    "front-n.f32": "d737efc76aa4e362e803bda08b0f84b34f6ea96fee5ffb57c36cfa4725b6e737",
+    "front-p.f32": "d78b346d379adec5c54f4c1283921d22e1fe9baac431c5272d7df9d7b76604dc",
+    "front.png": "755fe590761a151b00a38d2e35e20eb85e81ea57da5ab22ba8b37ba5dde27f9e",
+    "left-n.f32": "c9c94049269b9a4546b6146119e889f7cb1ea8797cbacedca9c4ac351f034dc7",
+    "left-p.f32": "8535946a94e7ced48c8ad0a34ac22b082b32553fe78cb23e0a4bbff64f3bed96",
+    "left.png": "8af58985d81ee6b61ac8b8880503476055035527fffb6bab6aa5409f9f858b46",
+    "right-n.f32": "6711ed56c6175ecaef4a1c0c8e6912e80aff37fc99afafd57dd8898555a89743",
+    "right-p.f32": "9dc03f406cd7100eab7aa25a7ac6421dfd5569a47a5e118bb6d23ab70efda216",
+    "right.png": "dcc94481526ebc71b4759c39deae98fe798eaa108484f71a0fa7ecf2e6045fee",
+    "top-n.f32": "b2a10964d19184b14dbea5005c7109bc1987a1f8f30d578c6f396ac8d324a0f5",
+    "top-p.f32": "d2c644e50c774afacbdca76aa3f3c4c7294c50c5eba9463c8cd3ee39ac4d7927",
+    "top.png": "6a34ab79132e08ec680f1269dd743a2491689cf3faa751954491756717442246"
+  },
+  "semilla": "57292",
+  "ruido": "384dd87b5db5092764cdaa87bb91673dec92ed42a14389e7cad49d360640916a",
+  "control_albedo": "924f3af27cf2f0c2c43ba0489891c021d387d83781ceb047f84e002bf1e0df7e",
+  "control_mr": "14d0d837e1ce1c66ca8b1f10b9038b332bc791db68feca9f74ba2edcfc175b96"
+}

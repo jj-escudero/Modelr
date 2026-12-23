@@ -1,0 +1,497 @@
+{
+  "orco": {
+    "totales": {
+      "n": [
+        4131,
+        753
+      ],
+      "bien_en_dos": [
+        391,
+        370,
+        555
+      ],
+      "falso_en_una": [
+        206,
+        255,
+        212
+      ]
+    },
+    "pasa": false,
+    "pares": {
+      "front_left": {
+        "n": [
+          1424,
+          234
+        ],
+        "bien_en_dos": [
+          128,
+          130,
+          174
+        ],
+        "falso_en_una": [
+          74,
+          93,
+          70
+        ]
+      },
+      "front_back": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "front_right": {
+        "n": [
+          1417,
+          220
+        ],
+        "bien_en_dos": [
+          118,
+          108,
+          160
+        ],
+        "falso_en_una": [
+          59,
+          77,
+          63
+        ]
+      },
+      "left_back": {
+        "n": [
+          632,
+          145
+        ],
+        "bien_en_dos": [
+          71,
+          67,
+          106
+        ],
+        "falso_en_una": [
+          46,
+          47,
+          45
+        ]
+      },
+      "left_right": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "back_right": {
+        "n": [
+          658,
+          154
+        ],
+        "bien_en_dos": [
+          74,
+          65,
+          115
+        ],
+        "falso_en_una": [
+          27,
+          38,
+          34
+        ]
+      }
+    }
+  },
+  "robot": {
+    "totales": {
+      "n": [
+        23563,
+        616
+      ],
+      "bien_en_dos": [
+        364,
+        321,
+        409
+      ],
+      "falso_en_una": [
+        630,
+        1093,
+        1552
+      ]
+    },
+    "pasa": false,
+    "pares": {
+      "front_left": {
+        "n": [
+          2645,
+          177
+        ],
+        "bien_en_dos": [
+          80,
+          74,
+          113
+        ],
+        "falso_en_una": [
+          238,
+          373,
+          460
+        ]
+      },
+      "front_back": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "front_right": {
+        "n": [
+          2616,
+          136
+        ],
+        "bien_en_dos": [
+          72,
+          65,
+          93
+        ],
+        "falso_en_una": [
+          205,
+          325,
+          441
+        ]
+      },
+      "front_top": {
+        "n": [
+          3380,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "front_bottom": {
+        "n": [
+          1,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "left_back": {
+        "n": [
+          2157,
+          123
+        ],
+        "bien_en_dos": [
+          67,
+          61,
+          64
+        ],
+        "falso_en_una": [
+          63,
+          110,
+          238
+        ]
+      },
+      "left_right": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "left_top": {
+        "n": [
+          3422,
+          49
+        ],
+        "bien_en_dos": [
+          47,
+          45,
+          47
+        ],
+        "falso_en_una": [
+          7,
+          17,
+          13
+        ]
+      },
+      "left_bottom": {
+        "n": [
+          72,
+          7
+        ],
+        "bien_en_dos": [
+          7,
+          1,
+          6
+        ],
+        "falso_en_una": [
+          22,
+          33,
+          32
+        ]
+      },
+      "back_right": {
+        "n": [
+          1614,
+          73
+        ],
+        "bien_en_dos": [
+          44,
+          43,
+          43
+        ],
+        "falso_en_una": [
+          31,
+          59,
+          132
+        ]
+      },
+      "back_top": {
+        "n": [
+          3128,
+          2
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          4,
+          4
+        ]
+      },
+      "back_bottom": {
+        "n": [
+          498,
+          2
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          34,
+          113,
+          192
+        ]
+      },
+      "right_top": {
+        "n": [
+          3951,
+          32
+        ],
+        "bien_en_dos": [
+          32,
+          32,
+          32
+        ],
+        "falso_en_una": [
+          3,
+          15,
+          9
+        ]
+      },
+      "right_bottom": {
+        "n": [
+          79,
+          15
+        ],
+        "bien_en_dos": [
+          15,
+          0,
+          11
+        ],
+        "falso_en_una": [
+          27,
+          44,
+          31
+        ]
+      },
+      "top_bottom": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "traje": {
+    "totales": {
+      "n": [
+        1640,
+        124
+      ],
+      "bien_en_dos": [
+        99,
+        95,
+        92
+      ],
+      "falso_en_una": [
+        155,
+        263,
+        146
+      ]
+    },
+    "pasa": false,
+    "pares": {
+      "front_left": {
+        "n": [
+          463,
+          8
+        ],
+        "bien_en_dos": [
+          7,
+          5,
+          5
+        ],
+        "falso_en_una": [
+          11,
+          63,
+          20
+        ]
+      },
+      "front_back": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "front_right": {
+        "n": [
+          252,
+          56
+        ],
+        "bien_en_dos": [
+          33,
+          30,
+          28
+        ],
+        "falso_en_una": [
+          89,
+          105,
+          87
+        ]
+      },
+      "left_back": {
+        "n": [
+          445,
+          24
+        ],
+        "bien_en_dos": [
+          24,
+          24,
+          24
+        ],
+        "falso_en_una": [
+          22,
+          49,
+          19
+        ]
+      },
+      "left_right": {
+        "n": [
+          0,
+          0
+        ],
+        "bien_en_dos": [
+          0,
+          0,
+          0
+        ],
+        "falso_en_una": [
+          0,
+          0,
+          0
+        ]
+      },
+      "back_right": {
+        "n": [
+          480,
+          36
+        ],
+        "bien_en_dos": [
+          35,
+          36,
+          35
+        ],
+        "falso_en_una": [
+          33,
+          46,
+          20
+        ]
+      }
+    }
+  }
+}

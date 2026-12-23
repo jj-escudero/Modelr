@@ -1,0 +1,22 @@
+{
+  "left": {
+    "pixels": 2352,
+    "cells": 124
+  },
+  "back": {
+    "pixels": 1430,
+    "cells": 90
+  },
+  "right": {
+    "pixels": 2563,
+    "cells": 130
+  },
+  "top": {
+    "pixels": 4259,
+    "cells": 171
+  },
+  "bottom": {
+    "pixels": 356,
+    "cells": 21
+  }
+}

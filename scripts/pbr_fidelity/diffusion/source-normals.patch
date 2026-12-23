@@ -1,0 +1,18 @@
+--- baseline
++++ source_normals
+@@ -410,6 +410,15 @@
+                 catch { recordError=error }
+             }
+         }
++        // A UV chart split duplicates an indexed corner for storage, not lighting.
++        // Transfer the pre-unwrap target's normals by exact xatlas provenance.
++        // Never weld coincident but intentionally separate source vertices. Keep all
++        // diffusion controls and dense-scene visibility unchanged in this bake-only A/B.
++        if let sourceIDs = atlas.sourceIDs {
++            let preUV = MeshRender()
++            preUV.loadMesh(mesh.vertices, mesh.faces, normalizedLike: R)
++            R.worldVN = take(preUV.worldVN, MLXArray(sourceIDs.map(Int32.init)), axis: 0)
++        }
+         let (texs, covered) = R.bakeMulti([alb, mr] + (fixed.map { [$0] } ?? []), elevs, azims, textureSize: tex, weights: vw, sourceRenderer: source, centeredSamples: true, observation:record)
+         if let recordError { throw recordError }
+         guard !isCancelled() else { return nil }

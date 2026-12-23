@@ -1,0 +1,62 @@
+{
+  "conteos": {
+    "front_left": {
+      "n": 8,
+      "fallo_mismo_lado": 1,
+      "fallo_en_dos_lados": 1
+    },
+    "front_right": {
+      "n": 56,
+      "fallo_mismo_lado": 20,
+      "fallo_en_dos_lados": 12
+    },
+    "left_back": {
+      "n": 24,
+      "fallo_mismo_lado": 0,
+      "fallo_en_dos_lados": 0
+    },
+    "back_right": {
+      "n": 36,
+      "fallo_mismo_lado": 0,
+      "fallo_en_dos_lados": 0
+    }
+  },
+  "muestras_qa": [
+    [
+      10,
+      "right",
+      [
+        106252,
+        110349,
+        "front",
+        106212,
+        110308,
+        0.40837764739990234
+      ]
+    ],
+    [
+      6,
+      "right",
+      [
+        37645,
+        37656,
+        "front",
+        37603,
+        37611,
+        0.11015387624502182
+      ]
+    ],
+    [
+      1,
+      "left",
+      [
+        28909,
+        32998,
+        "front",
+        28954,
+        33050,
+        0.17853352427482605
+      ]
+    ]
+  ]
+}

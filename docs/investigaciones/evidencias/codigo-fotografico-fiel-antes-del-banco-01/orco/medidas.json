@@ -1,0 +1,130 @@
+{
+  "front": {
+    "interior": {
+      "pixels": 34975,
+      "errCromaMejorControlTratada": [
+        0.056464,
+        0.056546,
+        0.056545
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    },
+    "cara": {
+      "pixels": 2997,
+      "errCromaMejorControlTratada": [
+        0.046015,
+        0.048264,
+        0.048221
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    },
+    "hebilla": {
+      "pixels": 5694,
+      "errCromaMejorControlTratada": [
+        0.072602,
+        0.073345,
+        0.073249
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    }
+  },
+  "left": {
+    "interior": {
+      "pixels": 20690,
+      "errCromaMejorControlTratada": [
+        0.057955,
+        0.057889,
+        0.057979
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    },
+    "colmillo": {
+      "pixels": 3428,
+      "errCromaMejorControlTratada": [
+        0.046243,
+        0.045579,
+        0.045645
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    },
+    "cinturon": {
+      "pixels": 4350,
+      "errCromaMejorControlTratada": [
+        0.062643,
+        0.062186,
+        0.062497
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    }
+  },
+  "back": {
+    "interior": {
+      "pixels": 34734,
+      "errCromaMejorControlTratada": [
+        0.052301,
+        0.052524,
+        0.052711
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    },
+    "piernas": {
+      "pixels": 11939,
+      "errCromaMejorControlTratada": [
+        0.079406,
+        0.078762,
+        0.078902
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    }
+  },
+  "right": {
+    "interior": {
+      "pixels": 20855,
+      "errCromaMejorControlTratada": [
+        0.059075,
+        0.060144,
+        0.060299
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    },
+    "cinturon perfil der.": {
+      "pixels": 4738,
+      "errCromaMejorControlTratada": [
+        0.058465,
+        0.05941,
+        0.059765
+      ],
+      "favorables_sup_003": 0,
+      "adversos_sup_003": 0,
+      "rgbDelta95": 0.6666666865348816,
+      "mrDelta95": 0.5
+    }
+  }
+}

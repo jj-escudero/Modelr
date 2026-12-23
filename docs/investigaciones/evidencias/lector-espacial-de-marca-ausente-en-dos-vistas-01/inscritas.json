@@ -1,0 +1,26 @@
+{
+  "orco-inscripcion-qa": {
+    "sha256": "b6781337943da0734d573082266a235419f1031e65b3566a182cb5c1321e8839",
+    "cuentas": {
+      "perdidas": 344,
+      "conservadas": 365,
+      "ausencia": 4131
+    }
+  },
+  "robot-inscripcion-qa": {
+    "sha256": "e6bdf5347ec18a00849a5fd2881a3d69d900505c5e2af694d08e4f4d69dd29df",
+    "cuentas": {
+      "perdidas": 201,
+      "conservadas": 320,
+      "ausencia": 23563
+    }
+  },
+  "traje-inscripcion-qa": {
+    "sha256": "e76245b20d1ba56c3c81e3b679318bf388f3df6164259f6d382cb5d6cf755aab",
+    "cuentas": {
+      "perdidas": 15,
+      "conservadas": 92,
+      "ausencia": 1640
+    }
+  }
+}

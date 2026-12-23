@@ -168,12 +168,34 @@ public final class MeshRender {
                 (fi .> 0).reshaped([res * res]))
     }
 
+    /// The reference cutout is registered to the dense source, not the decimated
+    /// export mesh. A target fragment without a matching source depth cannot vote.
+    /// Use the same normalized camera-Z tolerance as reference baking. Source and
+    /// target face IDs themselves are unrelated after decimation.
+    private static let sourceDepthTolerance: Float = 0.10
+    func referenceVisibility(_ surface: SurfaceLookup, from source: MeshRender,
+                             elevation: Float, azimuth: Float) -> MLXArray {
+        let res = surface.faceIDs.dim(0)
+        let (cam, _) = project(vtxPos,elevation,azimuth)
+        let targetZ = SwiftRaster.interpolate(cam[0...,2..<3], surface.faceIDs, surface.barycentrics,
+                                              faceArr).reshaped([res*res])
+        let (sourceZ, covered) = source.viewDepth(elevation,azimuth,res)
+        return ((surface.faceIDs.reshaped([res*res]) .> 0) .&& covered
+                .&& (abs(targetZ-sourceZ) .< Self.sourceDepthTolerance)).reshaped([res,res,1])
+    }
+
     /// UV-space rasterize → (tex_pos [T,T,3], tex_nrm [T,T,3], mask [T,T] bool).
     public func uvRasterize(_ texRes: Int) -> (MLXArray, MLXArray, MLXArray) {
         let (fi, ba) = uvFragments(texRes)
         let texPos = SwiftRaster.interpolate(vtxPos, fi, ba, faceArr)
         let texNrm = SwiftRaster.interpolate(worldVN, fi, ba, faceArr)
         return (texPos, texNrm, fi .> 0)
+    }
+
+    /// Triangle (zero-based) selected by the same native z-buffer and UV tie
+    /// break as the bake. Only call with foreground receivers of this atlas.
+    func repairFaceOwners(_ size: Int, receivers: MLXArray) -> MLXArray {
+        take(uvFragments(size).0.reshaped([-1]), receivers, axis: 0) - 1
     }
 
     private func uvFragments(_ texRes: Int) -> (MLXArray,MLXArray) {
@@ -254,31 +276,62 @@ public final class MeshRender {
         return MLX.where(lookup.mask,lookup.sample(tex),MLXArray(Float(1)))
     }
 
-    /// Cache only camera-to-UV lookup for comparing two atlases in the exact same pixels.
-    func texturedView(_ elev:Float, _ azim:Float, _ res:Int, atlasSize T:Int)
-        -> (mask: MLXArray, sample: (MLXArray)->MLXArray) {
+    /// Optional per-pixel correspondence for comparing the *same target mesh* across cameras.
+    /// Face IDs are one-based (zero = background); barycentrics follow face vertex order.
+    /// No lighting, occluded layers, dense-source correspondence or mip filtering is modeled.
+    struct SurfaceLookup {
+        let faceIDs, barycentrics: MLXArray
+        /// Row-major atlas indices and weights [H,W,4] in TL,TR,BL,BR order.
+        /// Valid only on visible pixels. Constructed only when explicitly requested.
+        let footprint: () -> (indices: MLXArray, weights: MLXArray)
+    }
+
+    struct TextureLookup {
+        let mask: MLXArray
+        let sample: (MLXArray) -> MLXArray
+        let surface: SurfaceLookup?
+    }
+
+    /// The normal rendering path does not retain extra fragment or footprint arrays.
+    func texturedView(_ elev:Float, _ azim:Float, _ res:Int, atlasSize T:Int, includeSurface: Bool = false) -> TextureLookup {
         let (_, pc) = project(vtxPos, elev, azim)
         let (fi, ba) = SwiftRaster.rasterize(pc, faceArr, res)
         let uvm = SwiftRaster.interpolate(vtxUv, fi, ba, faceArr)             // [res,res,2]
-        let rf = clip(uvm[0..., 0..., 1] * Float(T - 1), min: 0, max: Float(T - 1)).reshaped([res * res])
-        let cf = clip(uvm[0..., 0..., 0] * Float(T - 1), min: 0, max: Float(T - 1)).reshaped([res * res])
+        // Normalized texture coordinates address texel centers at (i + 0.5)/T.
+        // bilinear() instead takes continuous array indices centered on integers.
+        // This is a texture lookup, not the camera-to-screen projection in bakeMulti.
+        let texel = clip(uvm * Float(T) - 0.5, min: 0, max: Float(T - 1))
+        let rf = texel[0..., 0..., 1].reshaped([res * res])
+        let cf = texel[0..., 0..., 0].reshaped([res * res])
         let visible=(fi .> 0).reshaped([res,res,1])
         eval(visible,rf,cf)
-        return (visible, { MeshRender.bilinear($0,rf,cf).reshaped([res,res,3]) })
+        let surface = includeSurface ? SurfaceLookup(faceIDs: fi, barycentrics: ba) {
+            let (i,r,c) = Self.bilinearBase(rf,cf,T,T)
+            let down = i + Int32(T)
+            return (stacked([i,i+1,down,down+1],axis:1).reshaped([res,res,4]),
+                    concatenated([(1-r)*(1-c),(1-r)*c,r*(1-c),r*c],axis:1).reshaped([res,res,4]))
+        } : nil
+        return TextureLookup(mask: visible, sample: { MeshRender.bilinear($0,rf,cf).reshaped([res,res,3]) },
+                             surface: surface)
     }
 
     /// Bilinear gather: img [H,W,C] at (rowF,colF) [K] → [K,C].
     static func bilinear(_ img: MLXArray, _ rowF: MLXArray, _ colF: MLXArray) -> MLXArray {
         let H = img.dim(0), W = img.dim(1), C = img.dim(2)
+        let (i00,fr,fc) = bilinearBase(rowF,colF,H,W)
+        let imgF = img.reshaped([H * W, C])
+        let g00 = take(imgF, i00, axis: 0), g01 = take(imgF, i00 + 1, axis: 0)
+        let g10 = take(imgF, i00 + Int32(W), axis: 0), g11 = take(imgF, i00 + Int32(W) + 1, axis: 0)
+        return g00 * (1 - fr) * (1 - fc) + g01 * (1 - fr) * fc + g10 * fr * (1 - fc) + g11 * fr * fc
+    }
+
+    private static func bilinearBase(_ rowF: MLXArray, _ colF: MLXArray, _ H: Int, _ W: Int)
+        -> (MLXArray,MLXArray,MLXArray) {
         let r0 = clip(floor(rowF), min: 0, max: Float(H - 2)).asType(.int32)
         let c0 = clip(floor(colF), min: 0, max: Float(W - 2)).asType(.int32)
         let fr = (rowF - r0.asType(.float32)).reshaped([-1, 1])
         let fc = (colF - c0.asType(.float32)).reshaped([-1, 1])
-        let imgF = img.reshaped([H * W, C])
-        let i00 = r0 * Int32(W) + c0
-        let g00 = take(imgF, i00, axis: 0), g01 = take(imgF, i00 + 1, axis: 0)
-        let g10 = take(imgF, i00 + Int32(W), axis: 0), g11 = take(imgF, i00 + Int32(W) + 1, axis: 0)
-        return g00 * (1 - fr) * (1 - fc) + g01 * (1 - fr) * fc + g10 * fr * (1 - fc) + g11 * fr * fc
+        return (r0 * Int32(W) + c0,fr,fc)
     }
 
     /// Back-sample (gather) bake of several color sets sharing one geometry pass.
@@ -326,7 +379,7 @@ public final class MeshRender {
             var vis = (inside .&& covAt .&& (abs(zc - depthAt) .< eps) .&& uvMask.reshaped([K])).asType(.float32)
             if let sourceRenderer {
                 let (depth, coverage) = sourceRenderer.viewDepth(elevs[vi], azims[vi], H)
-                let visibleSource = take(coverage, flat, axis: 0) .&& (abs(zc - take(depth, flat, axis: 0)) .< 0.10)
+                let visibleSource = take(coverage, flat, axis: 0) .&& (abs(zc - take(depth, flat, axis: 0)) .< Self.sourceDepthTolerance)
                 vis = vis * visibleSource.asType(.float32)
             }
             let camZ = matmul(Nn, mv[2, 0..<3].reshaped([3,1])).reshaped([K])

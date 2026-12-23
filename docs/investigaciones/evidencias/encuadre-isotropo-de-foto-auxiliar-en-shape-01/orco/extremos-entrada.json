@@ -1,0 +1,86 @@
+{
+  "front_left": {
+    "n": [
+      234,
+      1424
+    ],
+    "positivos_en_ambas": [
+      85,
+      99
+    ],
+    "falsos_en_alguna": [
+      91,
+      80
+    ]
+  },
+  "front_back": {
+    "n": [
+      0,
+      0
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      0,
+      0
+    ]
+  },
+  "front_right": {
+    "n": [
+      220,
+      1417
+    ],
+    "positivos_en_ambas": [
+      74,
+      76
+    ],
+    "falsos_en_alguna": [
+      74,
+      76
+    ]
+  },
+  "left_back": {
+    "n": [
+      145,
+      632
+    ],
+    "positivos_en_ambas": [
+      57,
+      136
+    ],
+    "falsos_en_alguna": [
+      81,
+      2
+    ]
+  },
+  "left_right": {
+    "n": [
+      0,
+      0
+    ],
+    "positivos_en_ambas": [
+      0,
+      0
+    ],
+    "falsos_en_alguna": [
+      0,
+      0
+    ]
+  },
+  "back_right": {
+    "n": [
+      154,
+      658
+    ],
+    "positivos_en_ambas": [
+      59,
+      149
+    ],
+    "falsos_en_alguna": [
+      34,
+      2
+    ]
+  }
+}

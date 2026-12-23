@@ -1,0 +1,370 @@
+{
+  "front": {
+    "hombros": {
+      "verde": {
+        "n": 5030,
+        "clases_resultado": [
+          269,
+          4722,
+          39,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          132,
+          143
+        ]
+      },
+      "marfil": {
+        "n": 3308,
+        "clases_resultado": [
+          10,
+          0,
+          3298,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          132,
+          135
+        ]
+      }
+    },
+    "pecho": {
+      "verde": {
+        "n": 8949,
+        "clases_resultado": [
+          132,
+          8438,
+          134,
+          1,
+          244
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          149
+        ]
+      },
+      "marfil": {
+        "n": 657,
+        "clases_resultado": [
+          0,
+          0,
+          657,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          131,
+          132
+        ]
+      },
+      "rojo": {
+        "n": 504,
+        "clases_resultado": [
+          5,
+          32,
+          0,
+          0,
+          467
+        ],
+        "rugosidad_p25_p75": [
+          117,
+          119
+        ]
+      }
+    },
+    "suelas": {
+      "marfil": {
+        "n": 3745,
+        "clases_resultado": [
+          6,
+          0,
+          3739,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          137
+        ]
+      },
+      "ocre": {
+        "n": 1441,
+        "clases_resultado": [
+          0,
+          0,
+          0,
+          1441,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          161,
+          166
+        ]
+      }
+    }
+  },
+  "back": {
+    "hombros": {
+      "verde": {
+        "n": 5191,
+        "clases_resultado": [
+          247,
+          4937,
+          7,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          131,
+          147
+        ]
+      },
+      "marfil": {
+        "n": 3444,
+        "clases_resultado": [
+          2,
+          0,
+          3442,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          132,
+          135
+        ]
+      }
+    },
+    "pecho": {
+      "verde": {
+        "n": 10720,
+        "clases_resultado": [
+          30,
+          10129,
+          561,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          144
+        ]
+      },
+      "marfil": {
+        "n": 1025,
+        "clases_resultado": [
+          1,
+          0,
+          1024,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          132,
+          133
+        ]
+      }
+    },
+    "suelas": {
+      "marfil": {
+        "n": 3785,
+        "clases_resultado": [
+          20,
+          0,
+          3765,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          135,
+          140
+        ]
+      },
+      "ocre": {
+        "n": 1412,
+        "clases_resultado": [
+          0,
+          0,
+          0,
+          1412,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          165,
+          170
+        ]
+      }
+    }
+  },
+  "left": {
+    "superficie": {
+      "verde": {
+        "n": 8055,
+        "clases_resultado": [
+          152,
+          7499,
+          367,
+          5,
+          32
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          148
+        ]
+      },
+      "marfil": {
+        "n": 13389,
+        "clases_resultado": [
+          61,
+          55,
+          13264,
+          9,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          133,
+          136
+        ]
+      },
+      "ocre": {
+        "n": 1031,
+        "clases_resultado": [
+          0,
+          0,
+          0,
+          1031,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          157,
+          161
+        ]
+      }
+    }
+  },
+  "right": {
+    "superficie": {
+      "verde": {
+        "n": 8064,
+        "clases_resultado": [
+          76,
+          7687,
+          248,
+          1,
+          52
+        ],
+        "rugosidad_p25_p75": [
+          135,
+          148
+        ]
+      },
+      "marfil": {
+        "n": 13194,
+        "clases_resultado": [
+          18,
+          62,
+          13109,
+          3,
+          2
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          137
+        ]
+      },
+      "ocre": {
+        "n": 942,
+        "clases_resultado": [
+          0,
+          0,
+          0,
+          942,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          159,
+          164
+        ]
+      }
+    }
+  },
+  "bottom": {
+    "superficie": {
+      "verde": {
+        "n": 7309,
+        "clases_resultado": [
+          418,
+          6347,
+          351,
+          193,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          170
+        ]
+      },
+      "marfil": {
+        "n": 2102,
+        "clases_resultado": [
+          416,
+          206,
+          1170,
+          310,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          149,
+          176
+        ]
+      },
+      "ocre": {
+        "n": 11969,
+        "clases_resultado": [
+          399,
+          109,
+          668,
+          10793,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          173,
+          177
+        ]
+      }
+    }
+  },
+  "top": {
+    "superficie": {
+      "verde": {
+        "n": 3535,
+        "clases_resultado": [
+          0,
+          3535,
+          0,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          132,
+          134
+        ]
+      },
+      "marfil": {
+        "n": 27047,
+        "clases_resultado": [
+          26,
+          166,
+          26855,
+          0,
+          0
+        ],
+        "rugosidad_p25_p75": [
+          134,
+          136
+        ]
+      }
+    }
+  }
+}

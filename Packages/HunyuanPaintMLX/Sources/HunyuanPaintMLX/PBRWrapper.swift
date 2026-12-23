@@ -7,9 +7,19 @@ import MLXFast
 public struct PBRWrapper {
     let w: W            // main self.unet weights (pbr) + learned_text_clip_* + image_proj_model_dino.*
     let wd: W           // unet_dual weights (base, pbr off)
+    var surfaceReferencePlan: SurfaceReferencePlan? // experimental decoder only
     let nPbr: Int
 
     public init(main: W, dual: W, nPbr: Int = 2) { self.w = main; self.wd = dual; self.nPbr = nPbr }
+
+    // Experimental 2.1 checkpoint residual GroupNorm only; never shared with VAE, RGB or attention.
+    var checkpointResidualNorm = false
+    func backbone(reference: Bool) -> PaintUNet {
+        var net = reference ? PaintUNet(wd, pbr: true)
+            : PaintUNet(w, useMa: true, useRa: true, useMda: true, useDino: true, pbr: true)
+        if checkpointResidualNorm { net.residualEpsilon = 1e-5 }
+        return net
+    }
 
     // ---- ImageProjModel: [B,N,1536] -> [B, N*4, 1024] ----
     public static func imageProj(_ embeds: MLXArray, _ w: W, _ p: String,
@@ -51,7 +61,7 @@ public struct PBRWrapper {
     /// (so `valid` tests the fp16 values), the window sum accumulates sequentially row-major in
     /// fp16 (numpy's strided multi-axis reduce), the count/threshold compare in integers, and the
     /// divide / clip / scale / round(half-even) all round to fp16 per op — voxel indices are
-    /// bit-identical to Python, so the RoPE tables need no injection.
+    /// compatible with the legacy NumPy replay, not necessarily the checkpoint PyTorch operator.
     public static func voxelIndices(_ position: MLXArray, gridRes: Int, voxelRes: Int) -> MLXArray {
         let b = position.dim(0), n = position.dim(1), H = position.dim(2), Wd = position.dim(3), c = position.dim(4)
         precondition(c == 3)
@@ -97,13 +107,47 @@ public struct PBRWrapper {
         return MLXArray(out, [b, n * gridRes * gridRes, 3])
     }
 
+    /// Upstream torch.sum accumulates half inputs at higher precision before
+    /// rounding the sum, unlike serial FP16 additions. calc_multires_voxel_idxs
+    /// receives an FP16 tensor: its first pass zeroes invalid coordinates in
+    /// place; those zeros pass the white-background test at subsequent scales.
+    /// This opt-in reproduces that observable checkpoint contract, not an
+    /// assumption that treating empty pixels as a physical point is preferable.
+    public static func checkpointVoxelIndices(_ position:MLXArray,gridRes:Int,voxelRes:Int,afterFirst:Bool)->MLXArray {
+        let b=position.dim(0),n=position.dim(1),h=position.dim(2),w=position.dim(3)
+        precondition(position.dim(4)==3 && h%gridRes==0 && w%gridRes==0)
+        let gh=h/gridRes,gw=w/gridRes,block=gh*gw,threshold=block/16
+        let a=position.asType(.float32).asArray(Float.self).map(Float16.init)
+        var v=[Int32](repeating:0,count:b*n*gridRes*gridRes*3)
+        for img in 0..<b*n {for gy in 0..<gridRes {for gx in 0..<gridRes {
+            var sums=(0.0,0.0,0.0),count=0
+            for y in 0..<gh {var i=((img*h+gy*gh+y)*w+gx*gw)*3
+                for _ in 0..<gw {
+                    let x=a[i],y=a[i+1],z=a[i+2];i+=3
+                    if x != 1 && y != 1 && z != 1 {
+                        sums.0+=Double(x);sums.1+=Double(y);sums.2+=Double(z);count+=1
+                    }
+                }
+            }
+            if afterFirst {count=block}
+            if count<threshold {continue}
+            let denom=Float16(max(1,count)),scale=Float16(voxelRes-1)
+            func quant(_ x:Double)->Int32 {Int32((min(max(Float16(x)/denom,0),1)*scale).rounded(.toNearestOrEven))}
+            let o=((img*gridRes+gy)*gridRes+gx)*3
+            v[o]=quant(sums.0);v[o+1]=quant(sums.1);v[o+2]=quant(sums.2)
+        }}}
+        return MLXArray(v,[b,n*gridRes*gridRes,3])
+    }
+
+    public enum PoseGrid: String {case native, precise, upstream}
+
     /// rope tables keyed by multiview token count, from pixel position maps.
-    public func ropeByTokens(_ posmap: MLXArray, hLat: Int, nGen: Int) -> [Int: (MLXArray, MLXArray)] {
+    public func ropeByTokens(_ posmap: MLXArray, hLat: Int, nGen: Int, poseGrid:PoseGrid = .native) -> [Int: (MLXArray, MLXArray)] {
         let grids = [hLat, hLat / 2, hLat / 4, hLat / 8]
         let vres = [hLat * 8, hLat * 4, hLat * 2, hLat]
         var out = [Int: (MLXArray, MLXArray)]()
         for (g, vr) in zip(grids, vres) {
-            var vox = PBRWrapper.voxelIndices(posmap, gridRes: g, voxelRes: vr)   // [b, nGen*g*g, 3]
+            var vox = poseGrid != .native ? Self.checkpointVoxelIndices(posmap,gridRes:g,voxelRes:vr,afterFirst:poseGrid == .upstream && g != hLat) : Self.voxelIndices(posmap, gridRes: g, voxelRes: vr)   // [b, nGen*g*g, 3]
             vox = repeated(vox.expandedDimensions(axis: 1), count: nPbr, axis: 1)
                 .reshaped([vox.dim(0) * nPbr, vox.dim(1), 3])
             out[nGen * g * g] = PBRWrapper.rotary3d(vox, embedDim: 64, voxelRes: vr)
@@ -125,32 +169,38 @@ public struct PBRWrapper {
         return joined.expandedDimensions(axis:0)
     }
 
+    /// Controls *only* reference-bank sampling. Equal-mass repeats the existing
+    /// pooled vectors; full retains the trained unpooled vectors. Both present
+    /// the identical number of keys per photograph, allowing a causal comparison.
+    public enum ReferenceSampling: String { case native, equalMass, full }
+    static func referenceBankEntry(_ tokens: MLXArray, index: Int, mode: ReferenceSampling) -> MLXArray {
+        let b=tokens.dim(0), l=tokens.dim(1), c=tokens.dim(2), side=Int(Double(l).squareRoot())
+        guard index>0, side>=16, side%2==0, side*side==l, mode != .full else {return tokens}
+        let pooled=mean(tokens.reshaped([b,side/2,2,side/2,2,c]),axes:[2,4]).reshaped([b,l/4,c])
+        if mode == .native {return pooled}
+        return broadcast(pooled.expandedDimensions(axis:2),to:[b,l/4,4,c]).reshaped([b,l,c])
+    }
+
     /// Dual-pass reference features + DINO projection + RoPE — constant across diffusion steps.
     public func prepare(refLat: MLXArray, dinoHidden: MLXArray, posmap: MLXArray,
-                        H: Int, nGen: Int) -> (ced: [String: MLXArray], dino: MLXArray,
+                        H: Int, nGen: Int, referenceSampling:ReferenceSampling = .native, poseGrid:PoseGrid = .native) -> (ced: [String: MLXArray], dino: MLXArray,
                                                rope: [Int: (MLXArray, MLXArray)]) {
         let B = refLat.dim(0), nRef = refLat.dim(1)
         let refText = broadcast(w.a("learned_text_clip_ref").expandedDimensions(axis: 0), to: [B, 77, 1024])
-        let dual = PaintUNet(wd, pbr: true)
+        let dual = backbone(reference: true)
         var features=[String:[MLXArray]]()
         for i in 0..<nRef {
             let xa = XAttn(mode:"w",numInBatch:1,nPbr:1)
             _ = dual(refLat[0...,i],zeros([B]),refText,xattn:xa)
             for (key,tokens) in xa.conditionEmbed {
-                let l=tokens.dim(1), side=Int(Double(l).squareRoot()), c=tokens.dim(2)
-                // Bound attention cost for extra views at production resolution;
-                // retain the full front sequence and all low-resolution side tokens.
-                let value: MLXArray
-                if i>0, side>=16, side%2==0,side*side==l {
-                    value=mean(tokens.reshaped([B,side/2,2,side/2,2,c]),axes:[2,4]).reshaped([B,l/4,c])
-                } else { value=tokens }
+                let value=Self.referenceBankEntry(tokens,index:i,mode:referenceSampling)
                 features[key,default:[]].append(value)
             }
             if nRef>1 { eval(features.values.compactMap(\.last)) }
         }
         let ced=features.mapValues { $0.count==1 ? $0[0] : concatenated($0,axis:1) }
         let dino = PBRWrapper.imageProj(dinoHidden, w, "image_proj_model_dino")
-        return (ced, dino, ropeByTokens(posmap, hLat: H, nGen: nGen))
+        return (ced, dino, ropeByTokens(posmap, hLat: H, nGen: nGen,poseGrid:poseGrid))
     }
 
     /// One PBR UNet velocity prediction. sample [B,nPbr,nGen,H,W,4].
@@ -166,7 +216,8 @@ public struct PBRWrapper {
         ehs = broadcast(ehs.expandedDimensions(axis: 2), to: [B, Np, Ng, 77, 1024]).reshaped([B * Np * Ng, 77, 1024])
         let xa = XAttn(mode: "r", numInBatch: Ng, conditionEmbed: ced ?? [:], refScale: refScale,
                        mvaScale: mvaScale, nPbr: Np, dino: dino, ropeByTokens: rope)
-        let unet = PaintUNet(w, useMa: true, useRa: true, useMda: true, useDino: true, pbr: true)
+        if ced != nil { xa.surfaceReferencePlan = surfaceReferencePlan }
+        let unet = backbone(reference: false)
         let out = unet(s, t, ehs, xattn: xa)
         return out.reshaped([B, Np, Ng, H, Wd, 4])
     }
