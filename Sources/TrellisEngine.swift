@@ -79,7 +79,11 @@ enum TrellisEngine {
                     "--yaw-offset", "0", "--mv-stages", "tex"]
                   + (try TrellisContract.imageArguments(staged.referenceViews))
                   + ["--output", url("must-not-exist.glb").path]
-        try process(runtime.appendingPathComponent("texture-field"), args: args,
+        // The pinned CLI has built-in graph and readback wall-clock profiling.
+        // Enable it only in the explicitly requested diagnostic smoke harness.
+        let profile = environment["MODELR_UI_SMOKE"] == "1" &&
+                      environment["MODELR_STEP4_PROFILE"] == "1"
+        try process(runtime.appendingPathComponent("texture-field"), args: args + (profile ? ["--verbose"] : []),
                     environment: environment, log: url("infer.log"), run: run) { line in
             if let (k, n) = TrellisContract.progress(line) {
                 onProgress("Painting (\(k)/\(n))", 0.1 + 0.8 * Double(k) / Double(n))

@@ -231,6 +231,16 @@ struct AppState: Equatable {
     func paintState(_ project: UUID) -> PaintJobState { paint[project]?.state ?? .idle }
     func installState(_ model: ModelID) -> ModelInstallState { models[model] ?? .notInstalled }
 
+    /// Pause the expensive editor only while an actual native Paint job holds
+    /// the shared engine. Queued or stale jobs, Shape and legacy Paint never
+    /// enter this mode. Keep it through cancellation until the worker releases.
+    var nativePaintGPUOwner: JobKey? {
+        guard case .held(let key) = engine.owner, key.kind == .paint,
+              let job = paint[key.project], job.token == key.token,
+              job.nativeTextureOnly, job.state.isRunning else { return nil }
+        return key
+    }
+
     mutating func mintToken() -> UInt64 {
         nextToken += 1
         return nextToken

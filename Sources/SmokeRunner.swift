@@ -26,8 +26,10 @@ enum SmokeRunner {
 
     static var isRequested: Bool { env["MODELR_UI_SMOKE"] == "1" }
 
+    private static var started = false
     static func startIfRequested(runtime: AppRuntime) {
-        guard isRequested else { return }
+        guard isRequested, !started else { return }
+        started = true
         Task { @MainActor in
             do {
                 try await run(runtime: runtime)
@@ -393,9 +395,12 @@ enum SmokeRunner {
             let state = runtime.state.paintState(id)
             let current = String(describing: state)
             if current != last { log("TRELLIS: " + current); last = current }
-            if case .denoising = state, env["MODELR_SMOKE_CANCEL"] == "1", !stopped {
-                stopped = true
-                runtime.cancelPaint(id)
+            if case .denoising(let step, _) = state, !stopped {
+                let cancelAt = env["MODELR_STEP4_CANCEL_AFTER_STEP"].flatMap(Int.init)
+                if env["MODELR_SMOKE_CANCEL"] == "1" || (cancelAt.map { step >= $0 } ?? false) {
+                    stopped = true
+                    runtime.cancelPaint(id)
+                }
             }
             if case .failed(let stage, let message) = state { lastFailure = "\(stage): \(message)"; return true }
             if stopped && state == .idle { return true }
