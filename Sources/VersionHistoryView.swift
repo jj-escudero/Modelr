@@ -115,7 +115,7 @@ struct VersionHistoryView: View {
     private func metaLine(_ gen: Generation) -> String {
         if gen.kind == .paint {
             let guides = gen.paintDiffusionReferenceCountRaw ?? 1
-            return "Textured · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px · \(guides) AI guide\(guides == 1 ? "" : "s")"
+            return "\(gen.paintModel.label) · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px · \(guides) AI guide\(guides == 1 ? "" : "s")"
         }
         return gen.quantization == .full
             ? "\(gen.steps) steps"
@@ -128,7 +128,7 @@ struct VersionHistoryView: View {
         if let d = gen.durationSeconds { parts.append(String(format: "%.1fs", d)) }
         // The seed this run actually used (§3: reproducibility is part of
         // determinism) — a paint version shows its source shape's seed.
-        if let seed = gen.seedRaw { parts.append("seed \(seed)") }
+        if let seed = gen.kind == .paint ? gen.paintSeedRaw : gen.seedRaw { parts.append("seed \(seed)") }
         return parts.joined(separator: " · ")
     }
 }

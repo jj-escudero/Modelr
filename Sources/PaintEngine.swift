@@ -21,7 +21,7 @@ final class PaintEngine {
     /// 2.0 RGB (Color) paint. `viewsDir` is where streamed preview grids are written
     /// (the caller cleans them up). `seed` is the resolved concrete seed for this run.
     @discardableResult
-    func paint(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, weightsRoot: URL,
+    func paint(meshURL: URL, imageURL: URL, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], output: URL, texture: URL, weightsRoot: URL,
                res: Int, steps: Int, tex: Int, superres: Bool, seed: UInt64, viewsDir: URL,
                onProgress: @escaping (String, Double?) -> Void,
                onViews: @escaping (URL) -> Void,
@@ -33,10 +33,6 @@ final class PaintEngine {
             guard let loaded = Self.loadShapeMesh(meshURL, uvURL: preservedUVURL) else {
                 onFinish(.failure("Couldn't read the shape mesh.")); return
             }
-            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0) }
-            if denseMeshURL != nil && dense == nil {
-                onFinish(.failure("Couldn't read the saved high-detail mesh.")); return
-            }
             let pipe = self.residentPipe(weightsRoot: weightsRoot, res: res, steps: steps,
                                          tex: tex, superres: superres, onProgress: onProgress)
             if run.cancelled { onFinish(.failure("Cancelled")); return }
@@ -45,7 +41,7 @@ final class PaintEngine {
             let result: PaintResult?
             do {
                 result = try pipe.paintRGB(
-                    mesh: loaded, imagePath: imageURL.path, denseMesh: dense, referencePaths: referenceViews.mapValues(\.path), guidance: 2.0, seed: seed,
+                    mesh: loaded, imagePath: imageURL.path, referencePaths: referenceViews.mapValues(\.path), guidance: 2.0, seed: seed,
                     onProgress: { stage, frac in onProgress(stage, Double(frac)) },
                     isCancelled: { run.cancelled },
                     onViews: { data in
@@ -85,7 +81,7 @@ final class PaintEngine {
     /// use the same strings the RGB path emits, so `mapPaintStage` maps them into the
     /// same reducer stages ("Baking textures" still matches the "Baking" prefix).
     @discardableResult
-    func paintPBR(meshURL: URL, imageURL: URL, denseMeshURL: URL? = nil, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], repairOcclusions: Bool = true, diffusionViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
+    func paintPBR(meshURL: URL, imageURL: URL, preservedUVURL: URL? = nil, referenceViews: [String: URL] = [:], repairOcclusions: Bool = true, diffusionViews: [String: URL] = [:], output: URL, texture: URL, mrTexture: URL,
                   weightsRoot: URL, res: Int, steps: Int, tex: Int, superres: Bool, seed: UInt64,
                   viewsDir: URL,
                   onProgress: @escaping (String, Double?) -> Void,
@@ -97,10 +93,6 @@ final class PaintEngine {
             if run.cancelled { onFinish(.failure("Cancelled")); return }
             guard let loaded = Self.loadShapeMesh(meshURL, uvURL: preservedUVURL) else {
                 onFinish(.failure("Couldn't read the shape mesh.")); return
-            }
-            let dense = denseMeshURL.flatMap { Self.loadShapeMesh($0) }
-            if denseMeshURL != nil && dense == nil {
-                onFinish(.failure("Couldn't read the saved high-detail mesh.")); return
             }
             let pipe = self.residentPipe(weightsRoot: weightsRoot, res: res, steps: steps,
                                          tex: tex, superres: superres, onProgress: onProgress)
@@ -146,7 +138,7 @@ final class PaintEngine {
                     }
                 } else { repair=nil }
                 result = try pipe.paintPBR(
-                    mesh: loaded, imagePath: imageURL.path, denseMesh: dense, referencePaths: referenceViews.mapValues(\.path), guidance: 3.0, seed: seed,
+                    mesh: loaded, imagePath: imageURL.path, referencePaths: referenceViews.mapValues(\.path), guidance: 3.0, seed: seed,
                     onProgress: { stage, frac in onProgress(stage, Double(frac)) },
                     isCancelled: { run.cancelled },
                     onViews: { data in
@@ -176,6 +168,26 @@ final class PaintEngine {
                 onFinish(.success)
             } catch {
                 onFinish(.failure("Couldn't write the painted mesh: \(error.localizedDescription)"))
+            }
+        }
+        return run
+    }
+
+    /// TRELLIS uses a separate native process; evict the resident legacy pipeline
+    /// on the same serial queue before allocating Metal memory in that process.
+    func paintTrellis(staged: ProjectStore.StagedPaintRun, weightsRoot: URL,
+                      onProgress: @escaping (String, Double?) -> Void,
+                      onFinish: @escaping (GenerationOutcome) -> Void) -> Run {
+        let run = Run()
+        queue.async {
+            self.cachedKey = nil
+            self.cachedPipe = nil
+            MLX.GPU.clearCache()
+            do {
+                try TrellisEngine.execute(staged: staged, root: weightsRoot, run: run, onProgress: onProgress)
+                onFinish(run.cancelled ? .failure("Cancelled") : .success)
+            } catch {
+                onFinish(.failure(run.cancelled ? "Cancelled" : error.localizedDescription))
             }
         }
         return run

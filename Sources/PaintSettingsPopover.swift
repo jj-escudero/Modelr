@@ -13,50 +13,32 @@ struct PaintSettingsPopover: View {
         VStack(alignment: .leading, spacing: 14) {
             if let project = store.project(projectID) {
                 modelPicker(project)
-                if project.isImportedMesh { importedControls(project) }
-                Divider()
-                if project.paintAdvanced {
-                    advanced(project)
+                if project.paintModel == .trellis {
+                    Text("Experimental · local Metal · 1024 inference / 2048 atlas")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text("Uses four authentic cardinal references, plus top and bottom when available. Visibility is automatic. Existing UVs and geometry are preserved; an untextured Shape gets one UV unwrap. Generation can take 20–40 minutes.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    seedRow(project)
                 } else {
-                    normal(project)
-                }
-
-                Divider()
-
-                if project.paintModel == .large && (project.isImportedMesh || project.shapeModel == .multiview) {
-                    Toggle("Guide diffusion with all views",isOn:Binding(
-                        get:{ store.project(projectID)?.paintDiffusionReferencesRaw == true },
-                        set:{ store.setDiffusionReferences($0,for:projectID) }))
+                    if project.isImportedMesh { importedControls(project) }
+                    Divider()
+                    if project.paintAdvanced { advanced(project) } else { normal(project) }
+                    Divider()
+                    if project.paintModel == .large && (project.isImportedMesh || project.shapeModel == .multiview) {
+                        Toggle("Guide diffusion with all views",isOn:Binding(
+                            get:{ store.project(projectID)?.paintDiffusionReferencesRaw == true },
+                            set:{ store.setDiffusionReferences($0,for:projectID) }))
+                        Text("Experimental PBR: give the denoiser every available guide (up to six).")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if project.paintModel == .large {
+                        Toggle("Repair occlusions",isOn:Binding(
+                            get:{ store.project(projectID)?.paintRepairOcclusionsRaw != false },
+                            set:{ store.setOcclusionRepair($0,for:projectID) }))
+                    }
+                    Toggle("Advanced mode", isOn: advancedBinding.animation(.snappy(duration: 0.2)))
                         .toggleStyle(.switch)
-                    Text("Experimental PBR: give the denoiser every available guide (up to six). Front stays the global guide. Uses more GPU memory and time. Independent of projection below.")
-                        .font(.caption2).foregroundStyle(.secondary)
                 }
-                if project.paintModel == .large {
-                    Toggle("Repair occlusions",isOn:Binding(
-                        get:{ store.project(projectID)?.paintRepairOcclusionsRaw != false },
-                        set:{ store.setOcclusionRepair($0,for:projectID) }))
-                        .toggleStyle(.switch)
-                    Text("Reduce color bleeding at depth edges, then fill unobserved areas from the corrected surface. Affects base color only.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                Toggle("Project and validate references", isOn: Binding(
-                    get: { store.project(projectID)?.paintProjectReferences ?? true },
-                    set: { store.setPaintProjection($0, for: projectID) }))
-                    .toggleStyle(.switch)
-                Text(project.isImportedMesh ? "Uses one to six transparent orthographic references; AI fills uncovered areas." : "Uses four to six transparent orthographic references; top/bottom are optional, AI fills uncovered areas.")
-                    .font(.caption2).foregroundStyle(.secondary)
-                Text("Before saving, Paint checks the rendered albedo against each projected reference and keeps a correction only if the comparison improves.")
-                    .font(.caption2).foregroundStyle(.secondary)
-                Toggle("Bake from high-detail mesh", isOn: Binding(
-                    get: { store.project(projectID)?.paintDenseBake ?? true },
-                    set: { store.setPaintDenseBake($0, for: projectID) }))
-                    .toggleStyle(.switch)
-                Text("New limited shapes retain their dense source for high-resolution paint transfer. Older shapes without a dense source use their saved geometry.")
-                    .font(.caption2).foregroundStyle(.secondary)
-                Divider()
-
-                Toggle("Advanced mode", isOn: advancedBinding.animation(.snappy(duration: 0.2)))
-                    .toggleStyle(.switch)
             }
         }
         .padding(16)

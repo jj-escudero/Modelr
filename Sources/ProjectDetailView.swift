@@ -65,6 +65,9 @@ struct ProjectDetailView: View {
             .animation(.easeInOut(duration: 0.25), value: paintMode)
         }
         .navigationTitle(project.name)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ModelrSmokePaintSettings"))) { _ in
+            if ProcessInfo.processInfo.environment["MODELR_UI_SMOKE"] == "1" { showPaintSettings = true }
+        }
         .toolbar {
             if isEditingMask { editToolbar } else { normalToolbar }
         }
@@ -184,7 +187,16 @@ struct ProjectDetailView: View {
     private var paintPane: some View {
         ZStack {
             if paintJob.isRunning {
-                if let grid = runtime.paintViewPreviews[project.id] {
+                if runtime.state.paint[project.id]?.nativeTextureOnly == true {
+                    // Native TRELLIS does not emit a denoised image grid. Avoid a
+                    // continuously animated Canvas competing with Metal inference.
+                    VStack(spacing: 10) {
+                        Image(systemName: "cpu")
+                            .font(.system(size: 38, weight: .light)).foregroundStyle(.secondary)
+                        Text("TRELLIS.2 · Local Metal").font(.caption.weight(.medium))
+                        Text("Texture field → fixed UV atlas").font(.caption2).foregroundStyle(.secondary)
+                    }
+                } else if let grid = runtime.paintViewPreviews[project.id] {
                     StreamImage(url: grid)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(16)
@@ -196,7 +208,7 @@ struct ProjectDetailView: View {
             }
             paintStatusOverlay
             exportOverlay(meshURL: paintExportSource?.mesh, texture: paintExportSource?.texture,
-                          metallicRoughness: paintExportSource?.mr)
+                          metallicRoughness: paintExportSource?.mr, normal: paintExportSource?.normal)
         }
     }
 
@@ -208,11 +220,11 @@ struct ProjectDetailView: View {
 
     /// The textured mesh + maps to export from the paint viewport (nil while painting).
     /// `mr` is set only for a PBR version → the GLB carries both textures.
-    private var paintExportSource: (mesh: URL, texture: URL, mr: URL?)? {
+    private var paintExportSource: (mesh: URL, texture: URL, mr: URL?, normal: URL?)? {
         guard !paintJob.isRunning else { return nil }
         switch texturedContent {
-        case .pbrMesh(let mesh, let albedo, let mr)?: return (mesh, albedo, mr)
-        case .texturedMesh(let mesh, let tex)?:       return (mesh, tex, nil)
+        case .pbrMesh(let mesh, let albedo, let mr, let normal)?: return (mesh, albedo, mr, normal)
+        case .texturedMesh(let mesh, let tex)?:       return (mesh, tex, nil, nil)
         default:                                      return nil
         }
     }
@@ -229,11 +241,22 @@ struct ProjectDetailView: View {
                         retry: { runtime.requestPaint(project.id) },
                         dismiss: { runtime.dispatch(.paintFailureDismissed(project: project.id)) })
         case .denoising(let k, let n):
-            statusPill("Denoising", detail: n > 0 ? "\(k)/\(n)" : nil,
-                       fraction: runtime.state.paint[project.id]?.fraction)
+            statusPill(runtime.state.paint[project.id]?.nativeTextureOnly == true ? "TRELLIS · Denoising" : "Denoising",
+                       detail: n > 0 ? "\(k)/\(n)" : nil, fraction: runtime.state.paint[project.id]?.fraction)
         default:
-            statusPill(AppReducer.paintStageLabel(paintJob), detail: nil,
-                       fraction: runtime.state.paint[project.id]?.fraction)
+            let native = runtime.state.paint[project.id]?.nativeTextureOnly == true
+            let label: String = {
+                if native {
+                    switch paintJob {
+                    case .rendering: return "Encoding Shape & references"
+                    case .decoding: return "Decoding PBR field"
+                    case .baking: return "Baking UV atlas"
+                    default: break
+                    }
+                }
+                return AppReducer.paintStageLabel(paintJob)
+            }()
+            statusPill(label, detail: nil, fraction: runtime.state.paint[project.id]?.fraction)
         }
     }
 
@@ -398,6 +421,7 @@ struct ProjectDetailView: View {
 
     /// Paint config summary for the toolbar (model + chosen texture quality).
     private var paintLabel: String {
+        if project.paintModel == .trellis { return "TRELLIS.2 · 1024 / 2048" }
         let quality = project.paintAdvanced ? "Custom" : project.paintQuality.label
         return "\(project.paintModel.label) · \(quality)"
     }
@@ -433,10 +457,10 @@ struct ProjectDetailView: View {
     @ViewBuilder
     private var paintActionButton: some View {
         if paintJob.isRunning {
-            // §4.5 allows cancel only from Rendering/Denoising.
+            // Native subprocess can also be cancelled while loading, decoding or baking.
             actionPill("Stop", "stop.fill", fill: .red) { runtime.cancelPaint(project.id) }
-                .disabled(!paintJob.isCancellable)
-                .opacity(paintJob.isCancellable ? 1 : 0.45)
+                .disabled(runtime.state.paint[project.id]?.isCancellable != true)
+                .opacity(runtime.state.paint[project.id]?.isCancellable == true ? 1 : 0.45)
         } else if !anyPaintModelInstalled {
             actionPill("Get Models", "arrow.down.circle", fill: .gray) { runtime.showModelManager() }
                 .help("Install a paint model to texture")
@@ -517,7 +541,7 @@ struct ProjectDetailView: View {
     /// A floating export menu in the top-right of a viewport. Renders only when there's
     /// a finished mesh to export. `texture` non-nil ⇒ GLB/OBJ embed the painted texture.
     @ViewBuilder
-    private func exportOverlay(meshURL: URL?, texture: URL?, metallicRoughness: URL? = nil) -> some View {
+    private func exportOverlay(meshURL: URL?, texture: URL?, metallicRoughness: URL? = nil, normal: URL? = nil) -> some View {
         if let meshURL {
             VStack {
                 HStack {
@@ -528,11 +552,30 @@ struct ProjectDetailView: View {
                             .background(.regularMaterial, in: Capsule())
                     }
                     Spacer()
+                    if metallicRoughness != nil, let gen = project.currentGeneration {
+                        Menu {
+                            Button(normal == nil ? "Attach normal map…" : "Replace normal map…") {
+                                let panel = NSOpenPanel()
+                                panel.allowedContentTypes = [.png]
+                                panel.allowsMultipleSelection = false
+                                if panel.runModal() == .OK, let url = panel.url {
+                                    do { try store.setNormalMap(url, generation: gen.id, for: project.id) }
+                                    catch { NSAlert(error: error).runModal() }
+                                }
+                            }
+                            if normal != nil {
+                                Button("Remove normal map", role: .destructive) {
+                                    try? store.setNormalMap(nil, generation: gen.id, for: project.id)
+                                }
+                            }
+                        } label: { Image(systemName: "square.stack.3d.up") }
+                        .help("Optional tangent-space normal PNG")
+                    }
                     Menu {
                         ForEach(MeshExportFormat.allCases) { fmt in
                             Button {
                                 startExport(meshURL: meshURL, texture: texture,
-                                            metallicRoughness: metallicRoughness, format: fmt)
+                                            metallicRoughness: metallicRoughness, normal: normal, format: fmt)
                             } label: {
                                 Label(fmt.menuTitle, systemImage: fmt.icon)
                             }
@@ -557,7 +600,7 @@ struct ProjectDetailView: View {
         }
     }
 
-    private func startExport(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil,
+    private func startExport(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil, normal: URL? = nil,
                              format: MeshExportFormat) {
         let panel = NSSavePanel()
         let safe = project.name
@@ -574,7 +617,7 @@ struct ProjectDetailView: View {
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try MeshExporter.export(meshURL: meshURL, texture: texture,
-                                            metallicRoughness: metallicRoughness,
+                                            metallicRoughness: metallicRoughness, normal: normal,
                                             format: format, to: dest)
                     DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
                 } catch {

@@ -92,6 +92,26 @@ final class MeshExporterTests: XCTestCase {
         return ParsedGLB(json: json, bin: bin, totalLength: total)
     }
 
+    func testManualNormalMapDoesNotChangePBRGeometry() throws {
+        let mesh = try writeMeshFile(named: "normal.tmesh", withUVs: true)
+        let base = try writePNG(named: "base.png", Self.tinyPNG)
+        let mr = try writePNG(named: "mr.png", Self.tinyMRPNG)
+        let norm = try writePNG(named: "normal.png", Self.tinyPNG + Data([1, 2, 3]))
+        let dest = dir.appendingPathComponent("normal.glb")
+        try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, normal: norm, format: .glb, to: dest)
+        let glb = try parseGLB(dest)
+        let material = try XCTUnwrap((glb.json["materials"] as? [[String:Any]])?.first)
+        XCTAssertEqual((material["normalTexture"] as? [String:Any])?["index"] as? Int, 2)
+        let textures = try XCTUnwrap(glb.json["textures"] as? [[String:Any]])
+        XCTAssertEqual(textures.count, 3)
+        let images = try XCTUnwrap(glb.json["images"] as? [[String:Any]])
+        let views = try XCTUnwrap(glb.json["bufferViews"] as? [[String:Any]])
+        let v = views[try XCTUnwrap(images[2]["bufferView"] as? Int)]
+        let offset = try XCTUnwrap(v["byteOffset"] as? Int), length = try XCTUnwrap(v["byteLength"] as? Int)
+        XCTAssertEqual(glb.bin.subdata(in: offset..<offset+length), try Data(contentsOf: norm))
+        XCTAssertEqual(glb.bin.prefix((12+12+8)*4+12*4), try Data(contentsOf: mesh).dropFirst(8))
+    }
+
     func testImportStaticGLBRoundTripWithUVs() throws {
         let mesh = try writeMeshFile(named: "source.tmesh", withUVs: true)
         let png = try writePNG(named: "source.png", Self.tinyPNG)

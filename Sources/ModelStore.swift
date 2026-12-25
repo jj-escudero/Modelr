@@ -3,7 +3,7 @@ import Foundation
 /// Resolves where model weights live. The app is fully self-contained: ONLY the
 /// container layout under Application Support is consulted (DESIGN.md §2.3) —
 /// the old hardcoded dev-repo fallbacks are gone. Offline installs go through
-/// "Import weights folder…", which copies size-validated files into the slots.
+/// "Import weights folder…" for legacy models; TRELLIS links verified GGUF files.
 ///
 /// Container layout:
 ///   <AppSupport>/Modelr/models/{shape-small,shape-large,paint-small,paint-large}/…
@@ -25,7 +25,7 @@ enum ModelStore {
     }
 
     private static func fileSize(_ url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
+        (try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.size] as? Int64) ?? nil
     }
 
     /// §4.3: installed-state is re-derived from disk at every boot — a fast size
@@ -75,6 +75,7 @@ enum ModelStore {
     static func paintWeightsRoot(for model: PaintModel) -> URL? {
         guard isInstalled(model.modelID) else { return nil }
         let install = installDir(for: model.modelID)
+        if model == .trellis { return install }
         let compat = modelsRoot.appendingPathComponent(".compat/\(model.modelID.slug)", isDirectory: true)
         try? FileManager.default.createDirectory(at: compat, withIntermediateDirectories: true)
 
@@ -87,6 +88,7 @@ enum ModelStore {
                                                         withDestinationPath: target.path)
         }
         switch model {
+        case .trellis: return install
         case .small:
             // paintRGB loads root/hunyuan3d-paint-v2-0/{unet,vae} + root/realesrgan.
             link("hunyuan3d-paint-v2-0", to: install)

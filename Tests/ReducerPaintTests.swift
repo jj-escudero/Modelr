@@ -4,6 +4,24 @@ import XCTest
 /// and Denoising ONLY), the unwrap failure edge, and stale-token drops.
 final class ReducerPaintTests: XCTestCase {
 
+    func testTrellisCancelsDuringNativeBakeAndIgnoresLateProgress() {
+        var w = PaintWalker(installed: [.paintTrellis])
+        _ = w.toPreparing(model: .paintTrellis)
+        _ = w.send(.paintStaged(project: w.project, token: w.token, error: nil))
+        _ = w.send(.paintUnwrapFinished(project: w.project, token: w.token, error: nil))
+        _ = w.send(.engineGranted(w.key))
+        _ = w.send(.paintEngineStage(project: w.project, token: w.token, stage: .baking, fraction: 0.94))
+        XCTAssertEqual(w.jobState, .baking)
+        XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [.cancelEngine(w.key)])
+        XCTAssertEqual(w.jobState, .cancelling)
+        _ = w.send(.paintEngineStage(project: w.project, token: w.token, stage: .baking, fraction: 0.99))
+        XCTAssertEqual(w.jobState, .cancelling)
+        let effects = w.send(.paintEngineFinished(project: w.project, token: w.token, result: .cancelled))
+        XCTAssertTrue(effects.contains(.discardPaintStaging(project: w.project, token: w.token)))
+        XCTAssertTrue(effects.contains(.releaseEngine(w.key)))
+        XCTAssertEqual(w.jobState, .idle)
+    }
+
     // MARK: happy path
 
     func testPaintWalksPrepareUnwrapWaitGrant() {

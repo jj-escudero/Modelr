@@ -180,18 +180,19 @@ final class ReducerInstallTests: XCTestCase {
 
     // MARK: remove
 
-    func testRemoveOnlyFromInstalled() {
+    func testRemoveFromInstalledOrPaused() {
         var s = AppState.ready(installed: [.shapeSmall])
         let effects = reduce(&s, .installRemoveRequested(.shapeSmall))
         XCTAssertEqual(s.installState(.shapeSmall), .notInstalled)
         XCTAssertEqual(effects, [.removeModelFiles(.shapeSmall)])
 
-        // No remove edge from paused (exact table).
+        // Paused downloads can be cancelled in Models; remove their partials.
         var s2 = readyState()
         reduce(&s2, .installRequested(.paintSmall))
         reduce(&s2, .installPauseRequested(.paintSmall))
-        XCTAssertEqual(reduce(&s2, .installRemoveRequested(.paintSmall)), [])
-        if case .paused = s2.installState(.paintSmall) {} else { XCTFail("expected paused") }
+        XCTAssertEqual(reduce(&s2, .installRemoveRequested(.paintSmall)),
+                       [.removeModelFiles(.paintSmall), .persistInstallIntents([])])
+        XCTAssertEqual(s2.installState(.paintSmall), .notInstalled)
     }
 
     // MARK: import (offline install)

@@ -159,6 +159,16 @@ enum SmokeRunner {
             return
         }
 
+        if env["MODELR_SMOKE_TRELLIS_REVIEW"] == "1" {
+            try await trellisReview(runtime: runtime)
+            return
+        }
+
+        if env["MODELR_SMOKE_TRELLIS"] == "1" {
+            try await trellisSmoke(runtime: runtime)
+            return
+        }
+
         let modelChoice = env["MODELR_SMOKE_MODEL"] ?? "small"
         guard modelChoice == "small" || modelChoice == "large" else {
             throw fail("MODELR_SMOKE_MODEL must be small or large (got \(modelChoice))")
@@ -283,8 +293,8 @@ enum SmokeRunner {
         }
         let dest = outDir.appendingPathComponent("modelr-\(modelChoice)-painted.glb")
         switch content {
-        case .pbrMesh(let mesh, let albedo, let mr):
-            try MeshExporter.export(meshURL: mesh, texture: albedo, metallicRoughness: mr,
+        case .pbrMesh(let mesh, let albedo, let mr, let normal):
+            try MeshExporter.export(meshURL: mesh, texture: albedo, metallicRoughness: mr, normal: normal,
                                     format: .glb, to: dest)
         case .texturedMesh(let mesh, let tex):
             try MeshExporter.export(meshURL: mesh, texture: tex, format: .glb, to: dest)
@@ -295,6 +305,117 @@ enum SmokeRunner {
         guard bytes > 8 else { throw fail("exported GLB is empty") }
         log("export: \(dest.lastPathComponent) (\(bytes) bytes)")
         capture("06-exported")
+    }
+
+    /// Reopen the completed fixture and capture the actual app UI after allowing
+    /// its asynchronous SceneKit load to finish; no new generation.
+    private static func trellisReview(runtime: AppRuntime) async throws {
+        guard let id = env["MODELR_SMOKE_PROJECT_ID"].flatMap(UUID.init(uuidString:)),
+              let project = runtime.store.project(id), project.currentGeneration?.paintModel == .trellis else {
+            throw fail("TRELLIS review fixture missing")
+        }
+        let store = runtime.store
+        store.selection = id
+        try await Task.sleep(nanoseconds: 5_000_000_000)
+        capture("painted")
+        NotificationCenter.default.post(name: Notification.Name("ModelrSmokePaintSettings"), object: nil)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        capture("paint-settings", includeVisibleWindows: true)
+        if let source = env["MODELR_SMOKE_NORMAL_PNG"], let gen = project.currentGeneration {
+            try store.setNormalMap(URL(fileURLWithPath: source), generation: gen.id, for: id)
+            guard let now = store.project(id),
+                  case let .pbrMesh(mesh, base, mr, normal?)? = store.currentViewerContent(for: now) else {
+                throw fail("Manual normal map attachment failed")
+            }
+            try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, normal: normal,
+                                    format: .glb, to: outDir.appendingPathComponent("manual-normal-test.glb"))
+            try store.setNormalMap(nil, generation: gen.id, for: id)
+            guard !FileManager.default.fileExists(atPath: normal.path) else { throw fail("Normal map removal left unreferenced file") }
+            log("Manual normal PNG attachment, GLB export and removal: PASS")
+        }
+    }
+
+    /// Runs the real reducer / engines / storage and export in an isolated
+    /// project root. With an existing selected Paint version, reuse its exact
+    /// UV receiver; otherwise generate Shape Multiview first.
+    private static func trellisSmoke(runtime: AppRuntime) async throws {
+        if runtime.state.phase == .onboarding { runtime.dispatch(.onboardingSkipped) }
+        if !runtime.state.installState(.paintTrellis).isInstalled,
+           let folder = env["MODELR_SMOKE_TRELLIS_WEIGHTS"] {
+            runtime.importWeights(.paintTrellis, from: URL(fileURLWithPath: folder))
+            try await waitUntil("link weights", 300) {
+                switch runtime.state.installState(.paintTrellis) {
+                case .installed, .failed: return true
+                default: return false
+                }
+            }
+        }
+        guard runtime.state.installState(.paintTrellis).isInstalled else {
+            throw fail("TRELLIS weights missing: \(runtime.state.installState(.paintTrellis))")
+        }
+        let store = runtime.store
+        let id: UUID
+        if let existing = env["MODELR_SMOKE_PROJECT_ID"].flatMap(UUID.init(uuidString:)) {
+            guard store.project(existing) != nil else { throw fail("fixture project not found") }
+            id = existing
+            store.selection = id
+        } else {
+            guard let folder = env["MODELR_SMOKE_REFERENCES"] else { throw fail("missing reference directory") }
+            let root = URL(fileURLWithPath: folder)
+            guard runtime.state.installState(.shapeMultiview).isInstalled else { throw fail("Shape Multiview missing") }
+            let project = store.newProject()
+            id = project.id
+            store.rename(id, to: "STEP 3 smoke")
+            store.setShapeModel(.multiview, for: id)
+            store.setTriangleLimit(1000, for: id)
+            store.setImage(fromURL: root.appendingPathComponent("front.png"), for: id)
+            for view in ["left","back","right","top","bottom"] {
+                let url = root.appendingPathComponent(view + ".png")
+                if FileManager.default.fileExists(atPath: url.path) { store.setMultiviewImage(fromURL: url, view: view, for: id) }
+            }
+            runtime.requestGenerate(id)
+            try await waitUntil("real Shape Multiview", 1800) {
+                let state = runtime.state.shapeState(id)
+                if case .failed(let stage, let message) = state { lastFailure = "\(stage): \(message)"; return true }
+                return state == .idle && store.project(id)?.currentGeneration?.kind == .shape
+            }
+            if let lastFailure { throw fail(lastFailure) }
+            log("Shape Multiview committed")
+            capture("shape-done")
+        }
+        store.setPaintModel(.trellis, for: id)
+        if let seed = env["MODELR_SMOKE_TRELLIS_SEED"].flatMap(UInt64.init) { store.setPaintSeed(seed, for: id) }
+        let before = store.project(id)?.currentGeneration?.id
+        runtime.requestPaint(id)
+        var last = ""
+        var stopped = false
+        try await waitUntil("real TRELLIS Paint", 7200) {
+            let state = runtime.state.paintState(id)
+            let current = String(describing: state)
+            if current != last { log("TRELLIS: " + current); last = current }
+            if case .denoising = state, env["MODELR_SMOKE_CANCEL"] == "1", !stopped {
+                stopped = true
+                runtime.cancelPaint(id)
+            }
+            if case .failed(let stage, let message) = state { lastFailure = "\(stage): \(message)"; return true }
+            if stopped && state == .idle { return true }
+            return state == .idle && store.project(id)?.currentGeneration?.id != before
+        }
+        if let lastFailure { throw fail(lastFailure) }
+        if stopped {
+            guard store.project(id)?.currentGeneration?.id == before else { throw fail("cancel committed output") }
+            log("cancel completed without new generation")
+            return
+        }
+        guard let project = store.project(id), let gen = project.currentGeneration,
+              gen.paintModel == .trellis, gen.isPBR,
+              case let .pbrMesh(mesh, base, mr, _)? = store.currentViewerContent(for: project) else {
+            throw fail("TRELLIS PBR output missing")
+        }
+        let destination = outDir.appendingPathComponent("trellis.glb")
+        try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, format: .glb, to: destination)
+        log("TRELLIS exported \(gen.triangleCountRaw ?? -1) triangles / seed \(gen.paintSeedRaw ?? 0)")
+        capture("trellis-done")
     }
 
     // MARK: - download-only mode (§4.3 against the live repo)
@@ -383,7 +504,7 @@ enum SmokeRunner {
     /// Self-capture the app's own window (allowed without screen-recording
     /// permission for windows this process owns). Falls back to a view snapshot
     /// if the CG capture is unavailable.
-    private static func capture(_ name: String) {
+    private static func capture(_ name: String, includeVisibleWindows: Bool = false) {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
             ?? NSApp.windows.first else {
             log("capture \(name): no window")
@@ -394,6 +515,12 @@ enum SmokeRunner {
         var windowIDs: [CGWindowID] = [CGWindowID(window.windowNumber)]
         if let sheet = window.attachedSheet {
             windowIDs.append(CGWindowID(sheet.windowNumber))
+        }
+        if includeVisibleWindows {
+            for other in NSApp.windows where other.isVisible && other !== window {
+                let id = CGWindowID(other.windowNumber)
+                if !windowIDs.contains(id) { windowIDs.append(id) }
+            }
         }
         // CGWindowListCreateImageFromArray wants raw window IDs in the CFArray
         // (not boxed numbers); first element = topmost, so the sheet leads.

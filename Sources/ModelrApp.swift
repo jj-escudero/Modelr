@@ -60,9 +60,11 @@ struct ModelrApp: App {
     }
 }
 
-/// Generation runs in-process (vendored MLX), so there are no worker
-/// subprocesses to reap — the delegate only governs app lifecycle.
+/// Legacy generation runs in-process; the experimental native Paint engine
+/// also owns a subprocess that must be stopped on ordinary app termination.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillTerminate(_ notification: Notification) { TrellisEngine.stopOnQuit() }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }

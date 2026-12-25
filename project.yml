@@ -41,6 +41,9 @@ targets:
     sources:
       - Sources
       - Resources/Assets.xcassets
+      - path: runtime/trellis
+        type: folder
+        buildPhase: resources
       - path: scripts/pbr_occlusion_trial/experiments/edge_witness
         type: folder
         buildPhase: resources

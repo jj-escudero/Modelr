@@ -7,6 +7,7 @@ enum ModelID: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case shapeMultiview = "shape-multiview"
     case paintSmall = "paint-small"
     case paintLarge = "paint-large"
+    case paintTrellis = "paint-trellis"
 
     var id: String { rawValue }
 
@@ -16,7 +17,7 @@ enum ModelID: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     var kind: EngineKind {
         switch self {
         case .shapeSmall, .shapeLarge, .shapeMultiview: return .shape
-        case .paintSmall, .paintLarge: return .paint
+        case .paintSmall, .paintLarge, .paintTrellis: return .paint
         }
     }
 }
@@ -60,6 +61,16 @@ struct CatalogModel: Sendable {
 /// and replace the `all` array below with its output.
 enum ModelCatalog {
     static let all: [CatalogModel] = [
+        CatalogModel(
+            id: .paintTrellis, displayName: "Paint · TRELLIS.2 (experimental)",
+            detail: "Local GGUF only · four/six views · 1024 / 2048 atlas",
+            repo: "", revision: nil,
+            files: [
+                CatalogFile(path: "dinov3.gguf", bytes: 606_773_440, sha256: "b2e84087aebeb06440da4f5970413153f7f27f71ede7bab993e82accd839d936"),
+                CatalogFile(path: "shape_enc.gguf", bytes: 709_034_016, sha256: "12537fb8dfb976a557d7b07cd4be3d058af6b9bdf9f89a363d01a771e50bb528"),
+                CatalogFile(path: "tex_dec.gguf", bytes: 948_713_888, sha256: "858d1e0079254e1d1f0596d7fa3a747d21bfe80f83d810e735a1e0b9db550322"),
+                CatalogFile(path: "tex_flow_1024.gguf", bytes: 2_586_734_336, sha256: "c0a51917c1e5a9dad4d8a49cdf47553e21fd47716d46e53c5f44fcc7bf7f3af1"),
+            ]),
         CatalogModel(
             id: .shapeMultiview,
             displayName: "Shape · Multiview",

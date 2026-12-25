@@ -49,7 +49,7 @@ enum AppReducer {
             state.onboarding.selection = selection
             state.onboarding.step = .downloading
             for model in orderedModels(selection) {
-                effects += enqueueInstall(&state, model)
+                if model != .paintTrellis { effects += enqueueInstall(&state, model) }
             }
             effects += checkOnboardingComplete(&state)   // everything already installed
 
@@ -275,7 +275,7 @@ enum AppReducer {
                 break
             }
             let token = state.mintToken()
-            state.paint[project] = PaintJob(token: token, state: .preparing)
+            state.paint[project] = PaintJob(token: token, state: .preparing, nativeTextureOnly: model == .paintTrellis)
             effects.append(.stagePaint(project: project, token: token))
 
         case .paintStaged(let project, let token, let error):
@@ -359,15 +359,10 @@ enum AppReducer {
             }
 
         case .paintCancelRequested(let project):
-            guard var job = state.paint[project] else { break }
-            switch job.state {
-            case .rendering, .denoising:                 // the only cancel edges in §4.5
-                job.state = .cancelling
-                state.paint[project] = job
-                effects.append(.cancelEngine(JobKey(kind: .paint, project: project, token: job.token)))
-            default:
-                break
-            }
+            guard var job = state.paint[project], job.isCancellable else { break }
+            job.state = .cancelling
+            state.paint[project] = job
+            effects.append(.cancelEngine(JobKey(kind: .paint, project: project, token: job.token)))
 
         case .paintFailureDismissed(let project):
             guard var job = state.paint[project], case .failed = job.state else { break }

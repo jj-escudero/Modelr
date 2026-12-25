@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import AppKit
+import ImageIO
 
 /// The file + persistence service: owns projects, their on-disk folders, image
 /// processing, and the stage/commit lifecycle of generation files. All LIVE job
@@ -168,13 +169,46 @@ final class ProjectStore {
                 if let mrName = gen.paintedMRFileName {
                     let mr = dir.appendingPathComponent(mrName)
                     if FileManager.default.fileExists(atPath: mr.path) {
-                        return .pbrMesh(mesh, albedo: tex, metallicRoughness: mr)
+                        let normal = gen.paintedNormalFileName.map { dir.appendingPathComponent($0) }
+                        return .pbrMesh(mesh, albedo: tex, metallicRoughness: mr,
+                                        normal: normal.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil })
                     }
                 }
                 return .texturedMesh(mesh, tex)
             }
         }
         return .mesh(mesh)
+    }
+
+    /// Attach an optional manual normal atlas to the selected PBR version.
+    /// No pixel conversion or geometry changes; PNG must match the albedo size.
+    func setNormalMap(_ url: URL?, generation: UUID, for id: Project.ID) throws {
+        guard let i = projects.firstIndex(where: { $0.id == id }),
+              let g = projects[i].generations.firstIndex(where: { $0.id == generation && $0.isPBR }),
+              let base = projects[i].generations[g].paintedTextureFileName else { return }
+        let dir = folder(for: id)
+        let old = projects[i].generations[g].paintedNormalFileName
+        var name: String?
+        if let url {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard url.pathExtension.lowercased() == "png",
+                  let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                  let albedo = CGImageSourceCreateWithURL(dir.appendingPathComponent(base) as CFURL, nil),
+                  let reference = CGImageSourceCreateImageAtIndex(albedo, 0, nil),
+                  image.width == reference.width, image.height == reference.height else {
+                throw TrellisContract.failure("Choose a tangent-space PNG matching the albedo atlas dimensions.")
+            }
+            let filename = "painted_\(generation.uuidString)_normal_\(UUID().uuidString).png"
+            try FileManager.default.copyItem(at: url, to: dir.appendingPathComponent(filename))
+            name = filename
+        }
+        projects[i].generations[g].paintedNormalFileName = name
+        save()
+        if let old, !projects[i].generations.contains(where: { $0.paintedNormalFileName == old }) {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(old))
+        }
     }
 
     func selectGeneration(_ genID: UUID, for id: Project.ID) {
@@ -193,7 +227,7 @@ final class ProjectStore {
         let removedIDs = Set(toRemove.map { $0.id })
         func fileNames(_ gen: Generation) -> [String] {
             [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName, gen.denseMeshFileName, gen.importedOriginalFileName, gen.importedUVFileName,
-             gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName]
+             gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName, gen.paintedNormalFileName]
                 .compactMap { $0 }.filter { !$0.isEmpty } + Array((gen.multiViewImagesRaw ?? [:]).values)
         }
         // Paint versions share their input/source/mask snapshots with the shape they
@@ -352,11 +386,6 @@ final class ProjectStore {
         save()
     }
 
-    func setPaintProjection(_ on: Bool, for id: Project.ID) {
-        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
-        projects[i].paintProjectReferences = on
-        save()
-    }
 
     func setDiffusionReferences(_ enabled:Bool, for id:Project.ID) {
         guard let i=projects.firstIndex(where:{ $0.id == id }) else { return }
@@ -370,11 +399,6 @@ final class ProjectStore {
         save()
     }
 
-    func setPaintDenseBake(_ on: Bool, for id: Project.ID) {
-        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
-        projects[i].paintDenseBake = on
-        save()
-    }
 
     func setPaintModel(_ model: PaintModel, for id: Project.ID) {
         guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
@@ -742,7 +766,8 @@ final class ProjectStore {
         /// The immutable shape generation being textured.
         let source: Generation
         let shapeMesh: URL
-        let denseMesh: URL?
+        let receiverMesh: URL?
+        let receiverNormalName: String?
         let preservedUV: URL?
         let triangleLimit: Int?
         let referenceViews: [String: URL]
@@ -764,7 +789,7 @@ final class ProjectStore {
         let startedAt: Date
 
         /// A PBR (Large) run — produces the extra metallic-roughness map.
-        var isPBR: Bool { settings.model == .large }
+        var isPBR: Bool { settings.model != .small }
 
         /// The geometry the paint engine should consume.
         var engineMesh: URL {
@@ -799,8 +824,9 @@ final class ProjectStore {
             throw StagingError.noInputImage
         }
 
-        let importedLimit = shape.isImported ? project.triangleLimit : nil
-        let preservedUV = shape.isImported && project.preserveImportedUV
+        let settings = settingsOverride ?? project.resolvedPaintSettings
+        let importedLimit = shape.isImported && settings.model != .trellis ? project.triangleLimit : nil
+        let preservedUV = shape.isImported && (project.preserveImportedUV || settings.model == .trellis)
             ? shape.importedUVFileName.map { dir.appendingPathComponent($0) } : nil
         if let uv = preservedUV {
             guard FileManager.default.fileExists(atPath: uv.path) else { throw StagingError.snapshotFailed("the original UVs") }
@@ -827,11 +853,10 @@ final class ProjectStore {
             do { try FileManager.default.copyItem(at: image, to: copy); paintInput = copy }
             catch { throw StagingError.snapshotFailed("the paint input") }
         }
-        let settings = settingsOverride ?? project.resolvedPaintSettings
-        let dense = settings.denseBake ? shape.denseMeshFileName.map { dir.appendingPathComponent($0) } : nil
-        var denseMesh = dense.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        if shape.isImported, settings.denseBake, let limit = importedLimit,
-           (shape.triangleCountRaw ?? 0) > limit { denseMesh = meshURL }
+        // A selected paint version owns its existing atlas. TRELLIS reuses that
+        // exact receiver while conditioning on the immutable original Shape.
+        let receiver = settings.model == .trellis && current.kind == .paint
+            ? dir.appendingPathComponent(current.meshFileName) : nil
         var references: [String: URL] = [:]
         var ownedReferences: [URL] = []
         if shape.isImported {
@@ -853,7 +878,7 @@ final class ProjectStore {
                 try? FileManager.default.removeItem(at: paintInput)
                 throw StagingError.snapshotFailed("the imported-mesh references")
             }
-        } else if settings.projectReferences || settings.diffusionReferences, shape.shapeModel == .multiview {
+        } else if shape.shapeModel == .multiview {
             for view in Self.requiredSideViews {
                 if let name = shape.multiViewImagesRaw?[view] {
                     let url = dir.appendingPathComponent(name)
@@ -888,12 +913,25 @@ final class ProjectStore {
                 }
             } else { references = [:] }
         }
+        if settings.model == .trellis && (references["top"] == nil || references["bottom"] == nil) {
+            for key in ["top", "bottom"] {
+                if let url = references.removeValue(forKey: key), ownedReferences.contains(url) {
+                    try? FileManager.default.removeItem(at: url)
+                    ownedReferences.removeAll { $0 == url }
+                }
+            }
+        }
+        if settings.model == .trellis && !["front", "left", "back", "right"].allSatisfy({ references[$0] != nil }) {
+            for url in ownedReferences { try? FileManager.default.removeItem(at: url) }
+            if paintInput != image { try? FileManager.default.removeItem(at: paintInput) }
+            throw StagingError.snapshotFailed("TRELLIS requires authentic front, left, back and right references")
+        }
         return StagedPaintRun(project: id, paintID: paintID, source: shape,
-                              shapeMesh: meshURL, denseMesh: denseMesh, preservedUV: preservedUV,
+                              shapeMesh: meshURL, receiverMesh: receiver, receiverNormalName: receiver == nil ? nil : current.paintedNormalFileName, preservedUV: preservedUV,
                               triangleLimit: shape.isImported ? importedLimit : shape.triangleLimitRaw, referenceViews: references, ownedReferenceViews: ownedReferences, prepMesh: prepMesh, image: paintInput,
                               outMesh: outMesh, outTexture: outTex, outMR: outMR,
                               settings: settings,
-                              seed: settings.seed ?? UInt64.random(in: 0..<UInt64(UInt32.max)),
+                              seed: settings.model == .trellis ? UInt64(UInt32(truncatingIfNeeded: settings.seed ?? UInt64.random(in: 0...UInt64(UInt32.max)))) : (settings.seed ?? UInt64.random(in: 0..<UInt64(UInt32.max))),
                               startedAt: Date())
     }
 
@@ -922,6 +960,10 @@ final class ProjectStore {
         let src = staged.source
         let s = staged.settings
         let actual = MeshDecimator.triangleCount(at: staged.outMesh, textured: true)
+        if s.model == .trellis, actual != MeshDecimator.triangleCount(at: staged.shapeMesh) {
+            discardPaintRun(staged)
+            return "TRELLIS changed the triangle count."
+        }
         if src.isImported, let expected = src.triangleCountRaw,
            staged.triangleLimit.map({ $0 >= expected }) ?? true, actual != expected {
             discardPaintRun(staged)
@@ -949,14 +991,15 @@ final class ProjectStore {
             kindRaw: "paint", sourceShapeID: src.id,
             paintModelRaw: s.model.rawValue,
             paintResRaw: s.res, paintStepsRaw: s.steps,
-            paintTexRaw: s.tex, paintFacesRaw: s.faces, paintSuperresRaw: s.superres,
+            paintTexRaw: s.tex, paintFacesRaw: s.model == .trellis ? actual : s.faces, paintSuperresRaw: s.superres,
             paintSeedRaw: staged.seed)
         gen.importedOriginalFileName = src.importedOriginalFileName
         gen.importedUVFileName = src.importedUVFileName
-        gen.paintPreservedUVRaw = staged.preservedUV != nil
-        gen.paintProjectedReferencesRaw = s.projectReferences && !staged.referenceViews.isEmpty
+        gen.paintedNormalFileName = staged.receiverNormalName
+        gen.paintPreservedUVRaw = staged.preservedUV != nil || staged.receiverMesh != nil
+        gen.paintProjectedReferencesRaw = s.model != .trellis && !staged.referenceViews.isEmpty
         gen.paintOcclusionRepairUsedRaw = staged.settings.model == .large && staged.settings.repairOcclusions
-        gen.paintDenseBakeUsedRaw = staged.denseMesh != nil
+        gen.paintDenseBakeUsedRaw = false
         gen.paintDiffusionReferenceCountRaw = s.diffusionReferences ? max(1, staged.referenceViews.count) : 1
         gen.triangleLimitRaw = staged.triangleLimit
         gen.triangleCountRaw = actual
@@ -1057,7 +1100,7 @@ final class ProjectStore {
             for gen in project.generations {
                 referenced.formUnion((gen.multiViewImagesRaw ?? [:]).values)
                 for name in [gen.meshFileName, gen.inputFileName, gen.sourceFileName, gen.maskFileName, gen.denseMeshFileName, gen.importedOriginalFileName, gen.importedUVFileName,
-                             gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName]
+                             gen.paintedMeshFileName, gen.paintedTextureFileName, gen.paintedMRFileName, gen.paintedNormalFileName]
                     .compactMap({ $0 }).filter({ !$0.isEmpty }) {
                     referenced.insert(name)
                 }

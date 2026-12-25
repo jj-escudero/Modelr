@@ -193,6 +193,10 @@ struct PaintJob: Equatable {
     var token: UInt64
     var state: PaintJobState = .idle
     var fraction: Double?
+    var nativeTextureOnly = false
+    var isCancellable: Bool {
+        state.isCancellable || (nativeTextureOnly && [.loadingModel, .decoding, .baking].contains(state))
+    }
 }
 
 // MARK: - Whole-app state

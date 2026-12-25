@@ -73,6 +73,37 @@ final class DownloadManagerTests: XCTestCase {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
     }
 
+    func testTrellisLinksVerifiedWeightsAndRemoveDoesNotDeleteSource() throws {
+        let bytes = payload(4096, seed: 12)
+        let cat = catalog(files: [("tex_flow_1024.gguf", bytes)])
+        let manager = makeManager(cat)
+        let folder = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appendingPathComponent("tex_flow_1024.gguf")
+        try bytes.write(to: source)
+        manager.importWeights(for: .paintTrellis, from: folder)
+        XCTAssertTrue(sink.wait { $0.contains(.importWeightsFinished(.paintTrellis, error: nil)) })
+        let link = manager.installDir(for: .paintTrellis).appendingPathComponent("tex_flow_1024.gguf")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), source.resolvingSymlinksInPath().path)
+        XCTAssertTrue(manager.isInstalledOnDisk(.paintTrellis))
+        manager.removeFiles(for: .paintTrellis)
+        XCTAssertFalse(manager.isInstalledOnDisk(.paintTrellis))
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+    }
+
+    func testTrellisRejectsWrongChecksumWithoutTouchingSource() throws {
+        let bytes = payload(4096, seed: 12)
+        let manager = makeManager(catalog(files: [("tex_flow_1024.gguf", bytes)], corrupt: ["tex_flow_1024.gguf"]))
+        let folder = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appendingPathComponent("tex_flow_1024.gguf")
+        try bytes.write(to: source)
+        manager.importWeights(for: .paintTrellis, from: folder)
+        XCTAssertTrue(sink.wait { events in events.contains { if case .importWeightsFinished(.paintTrellis, let error) = $0 { return error != nil }; return false } })
+        XCTAssertFalse(manager.isInstalledOnDisk(.paintTrellis))
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+    }
+
     // MARK: full download + verify
 
     func testSequentialDownloadThenVerifyInstalls() throws {

@@ -1,12 +1,12 @@
 # modelr
 
-native macos app for local image → 3d. both the shape and texture pipelines run in-process on [mlx swift](https://github.com/zimengxiong/hunyuan3d-swift) (no python, no pytorch, nothing leaves the machine) and render live in scenekit as they generate.
+native macos app for local image → 3d. the original shape and paint pipelines run in-process on [mlx swift](https://github.com/zimengxiong/hunyuan3d-swift) (no python, no pytorch, nothing leaves the machine) and render live in scenekit as they generate.
 
 https://github.com/user-attachments/assets/555b455d-5e79-429d-8f7f-b768ad8bf8da
 
 ## models
 
-modelr ships four models: one small and one large per stage. interested in integrating hunyuan3d into your app? checkout [hunyuan3d-swift](https://github.com/zimengxiong/hunyuan3d-swift)
+modelr retains the original small and large checkpoints per stage and adds Shape Multiview and experimental TRELLIS.2 Paint. interested in integrating hunyuan3d into your app? checkout [hunyuan3d-swift](https://github.com/zimengxiong/hunyuan3d-swift)
 
 times below are measured in-app on an M4 Max (with mesh decimation before paint).
 
@@ -23,15 +23,14 @@ In the Shape settings popover:
 
 - **Limit triangles** is optional (off by default). Choose a preset or type a maximum between 100 and 2,000,000. Modelr simplifies the generated mesh before UV unwrapping; if the cap cannot be reached safely, the run fails rather than committing an over-budget mesh.
 - **Generate texture automatically** runs the selected Paint model immediately after a successful Shape commit. Configure Paint quality first; both model weights must be installed. For Multiview, the four reference images generate the geometry, and the frontal image conditions diffusion. Paint can also project the four original views plus optional top and bottom views onto the final atlas.
-- **Project original multiview images** (Paint settings): align four to six transparent reference silhouettes to the model's orthographic camera bounds and project visible, foreground RGB onto UVs. Hunyuan Paint supplies colors for uncovered texels; its PBR metallic/roughness map remains independent. The top and bottom reference slots are texture-only, optional, and can be added after shape generation. Use orthographic cutouts with the character’s front oriented toward the bottom edge in both views; the underside camera mirrors horizontal orientation relative to the top camera.
-- **Bake from high-detail mesh**: new capped shapes keep the original dense mesh in history. Painting uses the dense surface for control images, with shared cameras and a visibility-aware view-space transfer to the simplified UV mesh; the export remains at or below its cap. Existing capped generations without a saved dense mesh need regeneration for this mode, but can still use reference projection. The options are enabled by default and can be disabled independently.
+- Texture references are automatic; the original engines retain reference projection. The experimental TRELLIS.2 engine blends per-view texture-flow velocities using real mesh visibility instead. Both bake onto the saved low-poly receiver, not an archived dense Shape.
 - The untextured and textured versions are saved separately. The viewport and version history show triangle counts; texture failure does not erase the committed shape.
 
 ## texture an existing mesh
 
-Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh and supports one front reference plus up to five optional orthographic references. Paint uses the selected RGB/PBR model and the same projection workflow; changing the input images and painting again creates a new version without regenerating or modifying the source. When projection is enabled use transparent cutouts (disable it for ordinary opaque image conditioning).
+Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh and supports one front reference plus up to five optional orthographic references. Paint uses the selected RGB/PBR model and the same projection workflow; changing the input images and painting again creates a new version without regenerating or modifying the source. Use transparent orthographic cutouts for reliable alignment. TRELLIS requires four cardinal views and uses six if both vertical views are supplied.
 
-In Paint settings, **Preserve original UVs** uses a usable 0–1 UV atlas as supplied (no xatlas re-unwrap); use a non-overlapping atlas. Otherwise Modelr creates new UVs. Imported meshes are not decimated unless **Limit triangles** is enabled; simplification uses new UVs and can bake from the original mesh. UVs, geometry and reference snapshots are versioned separately. Import currently supports static triangulated single-object/single-primitive GLBs (node transforms are baked into positions) and OBJ triangles/quads. Existing materials are replaced rather than edited; UV seam vertices can be split on OBJ import, normals are rebuilt, and rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
+In Paint settings, **Preserve original UVs** uses a usable 0–1 UV atlas as supplied (no xatlas re-unwrap); use a non-overlapping atlas. Otherwise Modelr creates new UVs. Imported meshes are not decimated unless **Limit triangles** is enabled; simplification uses new UVs for the legacy engines. TRELLIS never simplifies a receiver and preserves available original UVs. UVs, geometry and reference snapshots are versioned separately. Import currently supports static triangulated single-object/single-primitive GLBs (node transforms are baked into positions) and OBJ triangles/quads. Existing materials are replaced rather than edited; UV seam vertices can be split on OBJ import, normals are rebuilt, and rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
 
 ## architecture!!
 
@@ -44,7 +43,7 @@ stale-token protection) is unit-testable with no UI, network, or GPU. read
 MainActor
   AppState (reducer + state)          Sources/Core/AppReducer.swift, AppState.swift,
     - AppPhase (onboarding/ready)                  AppEvent.swift, AppEffect.swift
-    - ModelInstallStore [4 models]
+    - ModelInstallStore [catalog models]
     - ProjectStore [shape/paint jobs, versions]    Sources/ProjectStore.swift
         │ effects
    ┌────┴─────────────┬───────────────────┐
@@ -56,11 +55,11 @@ MainActor
                          │
                 ┌────────┴────────┐
                 ShapeEngine        PaintEngine        (serial, off-main)
-                → Hy3DMLX          → HunyuanPaintMLX   (vendored in Packages/)
+                → Hy3DMLX          → HunyuanPaintMLX or TRELLIS.2 native Metal
 ```
 
 ## misc
-everything lives under `~/Library/Application Support/Modelr/`:
+project and model slots live under `~/Library/Application Support/Modelr-Multiview/`:
 
 ## install
 
@@ -72,25 +71,15 @@ unzip it, and move `Modelr.app` to Applications. remove from quarentine:
 xattr -dr com.apple.quarantine /Applications/Modelr.app
 ```
 
-**Automatic pre-delivery texture check.** With *Project and validate references* enabled,
-multiview and imported-mesh Paint runs align the available transparent cutouts and select
-the most face-on visible photograph per texel. After baking and filling the atlas,
-Paint renders the actual albedo from each reference camera (up to 768 px for the check).
-It projects a bounded color correction and keeps it only if mean visible RGB error
-improves without a material regression in any comparable view. This is a deterministic
-check, not another diffusion run. It happens before the new textured version is saved.
-Missing views are not evidence: an unseen sole can still require a better bottom
-reference (rotate the working top/bottom image 180° if necessary).
+## Experimental TRELLIS.2 Paint (local validation)
 
-**Experimental PBR diffusion guides.** In Paint settings, *Guide diffusion with all views*
-enables up to six snapshotted guides in the **denoising** stage, independently of
-*Project and validate references*. The reference UNet encodes the supplied views; the
-denoiser attends to their combined appearance features. The front remains the global
-DINO guide. There are no learned camera labels for these extra reference tokens: use
-projection as well when precise placement matters. This switch is off by default,
-doesn't change the geometry model and isn't needed to open older Paint versions.
-Paint history shows the number of AI guides for new generations.
+Choose **TRELLIS.2** in Paint settings. In Settings → Models, use **Link verified GGUF folder…** to select a folder containing the four exact 1024 GGUF files listed in [the runtime notes](vendor/trellis2/INTEGRATION.md). Existing local weights are SHA-256 verified and linked rather than copied. No downloads or terminal are required to paint. The original Color and PBR engines remain available.
 
+TRELLIS.2 uses front, left, back and right (plus top and bottom when both authentic references exist), native Metal, 12 steps, 1024 texture-field resolution, 2048 PBR atlas. The fixed Shape is encoded once; no Shape regeneration, dense bake, remeshing, or decimation. Selecting a previously painted version preserves its exact UV receiver provided it matches the Shape; a raw Shape without UVs gets one xatlas unwrap, with seam duplicates retaining corner positions and normals. Attach an optional matching tangent-space normal PNG using the normal-map menu on the painted viewport; GLB embeds it with the albedo and metallic-roughness textures.
+
+The app can be built with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer make build` (which prepares the pinned native runtime if missing). See [runtime and license notes](vendor/trellis2/INTEGRATION.md). This is an experimental local build, not a distributed model bundle.
+
+**Legacy PBR diffusion guides:** the original PBR model retains its optional all-view denoising guides and occlusion repair, separate from TRELLIS.
 
 ### Local PBR surface repair (Multiview)
 
@@ -98,6 +87,4 @@ For a source build, run `bash scripts/setup_pbr_runtime.sh` once. The PBR panel'
 **Repair occlusions** switch is enabled by default; disable it for the original
 paint path without the Python dependency. Color/RGB is unchanged. The PBR worker
 runs locally, makes no downloads during paint, and modifies base color only.
-Guide diffusion with all views, reference projection and dense bake remain
-independent controls. For the settings used in the HD/orc comparison use
-Balanced, all-view diffusion on, reference projection off and dense bake off.
+The legacy all-view diffusion guide setting remains independent of occlusion repair.

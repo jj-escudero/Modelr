@@ -50,7 +50,10 @@ final class AppRuntime {
     private static let intentsKey = "installIntents"
 
     init(store: ProjectStore? = nil) {
-        self.store = store ?? ProjectStore()
+        let env = ProcessInfo.processInfo.environment
+        let smokeRoot = env["MODELR_UI_SMOKE"] == "1"
+            ? env["MODELR_SMOKE_PROJECT_ROOT"].map { URL(fileURLWithPath: $0, isDirectory: true) } : nil
+        self.store = store ?? ProjectStore(rootDir: smokeRoot)
         let shape = shapeEngine
         let paint = paintEngine
         arbiter = EngineArbiter(evictors: [
@@ -273,7 +276,7 @@ final class AppRuntime {
             let src = staged.shapeMesh
             let dst = staged.prepMesh
             // Imported projects preserve original faces unless explicitly limited.
-            if staged.source.isImported && staged.triangleLimit == nil {
+            if staged.settings.model == .trellis || (staged.source.isImported && staged.triangleLimit == nil) {
                 dispatch(.paintUnwrapFinished(project: project, token: token, error: nil))
                 break
             }
@@ -388,7 +391,7 @@ final class AppRuntime {
                 switch outcome {
                 case .success: result = .success
                 case .failure(let message):
-                    result = run.cancelled ? .cancelled : .failure(message)
+                    result = message == "Cancelled" ? .cancelled : .failure(message)
                 }
                 let count = originalTriangleCount
                 Task { @MainActor in
@@ -433,16 +436,19 @@ final class AppRuntime {
             switch outcome {
             case .success: result = .success
             case .failure(let message):
-                result = run.cancelled ? .cancelled : .failure(message)
+                result = message == "Cancelled" ? .cancelled : .failure(message)
             }
             bridge.send(.paintEngineFinished(project: project, token: token, result: result))
         }
         // Large → 2.1 PBR (albedo + metallic-roughness); Small → 2.0 Color (RGB).
-        if staged.settings.model == .large {
+        if staged.settings.model == .trellis {
+            run = paintEngine.paintTrellis(staged: staged, weightsRoot: weightsRoot,
+                                           onProgress: onProgress, onFinish: onFinish)
+        } else if staged.settings.model == .large {
             run = paintEngine.paintPBR(
                 meshURL: staged.engineMesh, imageURL: staged.image,
-                denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
-                referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
+                preservedUVURL: staged.preservedUV,
+                referenceViews: staged.referenceViews,
                 repairOcclusions: staged.settings.repairOcclusions, diffusionViews: staged.settings.diffusionReferences ? staged.referenceViews : [:],
                 output: staged.outMesh, texture: staged.outTexture, mrTexture: staged.outMR,
                 weightsRoot: weightsRoot,
@@ -453,8 +459,8 @@ final class AppRuntime {
             run = paintEngine.paint(
                 meshURL: staged.engineMesh,      // decimated prep mesh when present (§4.5)
                 imageURL: staged.image,
-                denseMeshURL: staged.denseMesh, preservedUVURL: staged.preservedUV,
-                referenceViews: staged.settings.projectReferences ? staged.referenceViews : [:],
+                preservedUVURL: staged.preservedUV,
+                referenceViews: staged.referenceViews,
                 output: staged.outMesh, texture: staged.outTexture,
                 weightsRoot: weightsRoot,
                 res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,

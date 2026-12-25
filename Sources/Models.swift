@@ -55,7 +55,7 @@ enum ShapeModel: String, CaseIterable, Identifiable {
 /// The paint checkpoint (§2): Small = 2.0 RGB color texture, Large = 2.1 PBR
 /// (albedo + metallic-roughness).
 enum PaintModel: String, CaseIterable, Identifiable {
-    case small, large
+    case small, large, trellis
 
     var id: String { rawValue }
 
@@ -63,6 +63,7 @@ enum PaintModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return "Color"
         case .large: return "PBR"
+        case .trellis: return "TRELLIS.2"
         }
     }
 
@@ -70,6 +71,7 @@ enum PaintModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return "RGB texture · 2048 atlas"
         case .large: return "Albedo + metal-rough · 4096 atlas"
+        case .trellis: return "Experimental · PBR · 2048 atlas"
         }
     }
 
@@ -77,6 +79,7 @@ enum PaintModel: String, CaseIterable, Identifiable {
         switch self {
         case .small: return .paintSmall
         case .large: return .paintLarge
+        case .trellis: return .paintTrellis
         }
     }
 
@@ -247,8 +250,6 @@ struct PaintSettings {
     /// nil = a fresh random seed per run (the resolved value is recorded on the
     /// paint Generation). Passed through to the pipeline's seeded initial noise.
     let seed: UInt64?
-    var projectReferences: Bool = true
-    var denseBake: Bool = true
     var repairOcclusions: Bool = true
     var diffusionReferences: Bool = false
 }
@@ -290,8 +291,6 @@ struct Project: Identifiable, Codable, Hashable {
     var paintSeedRaw: UInt64?
     var paintRepairOcclusionsRaw: Bool?
     var paintDiffusionReferencesRaw: Bool?
-    var paintProjectReferencesRaw: Bool?
-    var paintDenseBakeRaw: Bool?
     var importedMeshNameRaw: String?
     var preserveImportedUVRaw: Bool?
 
@@ -424,27 +423,22 @@ struct Project: Identifiable, Codable, Hashable {
         set { paintSeedRaw = newValue }
     }
 
-    var paintProjectReferences: Bool {
-        get { paintProjectReferencesRaw ?? true }
-        set { paintProjectReferencesRaw = newValue }
-    }
-    var paintDenseBake: Bool {
-        get { paintDenseBakeRaw ?? true }
-        set { paintDenseBakeRaw = newValue }
-    }
-
     var resolvedPaintSettings: PaintSettings {
+        if paintModel == .trellis {
+            return PaintSettings(model: .trellis, res: 1024, steps: 12, tex: 2048,
+                                 superres: false, faces: Int.max, seed: paintSeed,
+                                 repairOcclusions: false, diffusionReferences: true)
+        }
         if paintAdvanced {
             return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
                                  tex: paintTex, superres: paintSuperres, faces: paintFaces,
-                                 seed: paintSeed, projectReferences: paintProjectReferences, denseBake: paintDenseBake,
+                                 seed: paintSeed,
                                  repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
                                  diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
         }
         let q = paintQuality
         return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
                              superres: q.superres, faces: q.faces, seed: nil,
-                             projectReferences: paintProjectReferences, denseBake: paintDenseBake,
                                  repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
                                  diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
     }
@@ -480,6 +474,7 @@ struct Generation: Identifiable, Codable, Hashable {
     var multiViewImagesRaw: [String: String]? = nil
     var paintedMeshFileName: String? = nil    // (legacy) textured .tmesh
     var paintedTextureFileName: String? = nil // for a paint version: the baked albedo/base-color
+    var paintedNormalFileName: String? = nil // optional user-provided tangent-space PNG
     var paintedMRFileName: String? = nil      // for a PBR version: the metallic-roughness map
     var kindRaw: String? = nil          // shape (default) or paint
     var sourceShapeID: UUID? = nil      // for a paint version: the shape it textured

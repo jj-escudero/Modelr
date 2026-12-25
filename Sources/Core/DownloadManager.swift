@@ -59,7 +59,7 @@ final class DownloadManager: @unchecked Sendable {
     }
 
     private static func fileSize(_ url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
+        (try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.size] as? Int64) ?? nil
     }
 
     /// Bytes already on disk for a model: complete files + partials. Used for the
@@ -93,6 +93,10 @@ final class DownloadManager: @unchecked Sendable {
 
     /// `.startDownload` — spawn the sequential per-file download for one model.
     func start(_ model: ModelID, attempt: UInt64) {
+        guard model != .paintTrellis else {
+            emit(.downloadFailed(model, attempt: attempt, message: "Link the verified local GGUF folder in Models."))
+            return
+        }
         lock.lock()
         currentTask?.cancel()
         pausing = false
@@ -326,6 +330,33 @@ final class DownloadManager: @unchecked Sendable {
                 }
             }
             do {
+                if model == .paintTrellis {
+                    // Verify all sources before publishing any links; never copy
+                    // or remove external weights. Stage links atomically as a slot.
+                    let dir = installDir(for: model)
+                    let slotPath = dir.resolvingSymlinksInPath().path
+                    var targets: [(CatalogFile, URL)] = []
+                    for file in cat.files {
+                        let src = folder.appendingPathComponent(file.path).resolvingSymlinksInPath()
+                        guard !src.path.hasPrefix(slotPath + "/") else {
+                            throw Failure.message("Select the original GGUF folder, not the installed link directory.")
+                        }
+                        guard try Self.sha256(of: src) == file.sha256 else {
+                            throw Failure.hashMismatch(file.path)
+                        }
+                        targets.append((file, src))
+                    }
+                    let stage = config.rootDir.appendingPathComponent(".trellis-link-" + UUID().uuidString)
+                    try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+                    defer { try? fm.removeItem(at: stage) }
+                    for (file, src) in targets {
+                        try fm.createSymbolicLink(at: stage.appendingPathComponent(file.path), withDestinationURL: src)
+                    }
+                    if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
+                    try fm.moveItem(at: stage, to: dir)
+                    emit(.importWeightsFinished(model, error: nil))
+                    return
+                }
                 for file in cat.files {
                     let src = folder.appendingPathComponent(file.path)
                     let dst = finalURL(model, file)
