@@ -21,9 +21,9 @@ struct ModelManagerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(ModelID.allCases.filter { $0 != .shapeSmall }) { model in
+            ForEach(ModelID.allCases.filter { $0 != .shapeSmall && $0 != .shapeLarge }) { model in
                 ModelRow(model: model, importTarget: $importTarget)
-                if model != ModelID.allCases.filter({ $0 != .shapeSmall }).last {
+                if model != ModelID.allCases.filter({ $0 != .shapeSmall && $0 != .shapeLarge }).last {
                     Divider().padding(.leading, 16)
                 }
             }

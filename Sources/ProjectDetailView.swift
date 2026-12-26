@@ -90,7 +90,7 @@ struct ProjectDetailView: View {
             HStack {
                 Text(project.isImportedMesh ? "Texture references" : "Multiview references").font(.headline)
                 Spacer()
-                Text(project.isImportedMesh ? "Front required · others optional" : (project.shapeModel == .large ? "Large: front only · other views for Paint" : "Front required · sides optional · top/bottom Paint only")).font(.caption).foregroundStyle(.secondary)
+                Text(project.isImportedMesh ? "Front required · others optional" : "Front required · sides optional · top/bottom Paint only").font(.caption).foregroundStyle(.secondary)
             }.padding(.horizontal, 18).padding(.top, 14)
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow { multiviewSlot("Front · required", key: "front"); multiviewSlot("Left · optional", key: "left") }
@@ -126,7 +126,7 @@ struct ProjectDetailView: View {
                     }.buttonStyle(.borderless).help("Remove optional view")
                 }
             }.padding(.horizontal, 10)
-            .help(key == "front" ? "Front reference required for Shape and Paint." : (["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh || project.shapeModel == .large ? "Optional reference for Paint; all cardinal views are required to paint." : "Optional for Multiview Shape; required for Paint.")))
+            .help(key == "front" ? "Front reference required for Shape and Paint." : (["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh ? "Optional reference for Paint; all cardinal views are required to paint." : "Optional for Multiview Shape; required for Paint.")))
             ImageDropView(imageURL: key == "front" ? store.imageURL(for: project) : store.multiviewURL(key, for: project),
                           reloadKey: store.inputVersion(project.id), compact: true) { dropped in
                 if key == "front" {
@@ -442,7 +442,7 @@ struct ProjectDetailView: View {
                 actionPill("Stop", "stop.fill", fill: .red) { runtime.cancelShape(project.id) }
                     .disabled(!shapeJob.isCancellable)
                     .opacity(shapeJob.isCancellable ? 1 : 0.45)
-            } else if !anyShapeModelInstalled || (project.autoPaint && !anyPaintModelInstalled) {
+            } else if !anyShapeModelInstalled || (project.autoPaint && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) && !anyPaintModelInstalled) {
                 // No shape weights at all: an explicit CTA that routes to the model
                 // manager (§4.9 weightsMissing — never a bare error).
                 actionPill("Get Models", "arrow.down.circle", fill: .gray) { runtime.showModelManager() }

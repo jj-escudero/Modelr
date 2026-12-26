@@ -39,7 +39,7 @@ struct SteppedSlider: NSViewRepresentable {
     }
 }
 
-/// Popover content: the Small/Large model picker plus the quality controls —
+/// Popover content: Multiview quality controls —
 /// one effort slider in normal mode, every knob (steps/guidance/octree/
 /// quantization/seed) in advanced mode. Per DESIGN.md §5.
 struct ModelSettingsPopover: View {
@@ -51,8 +51,6 @@ struct ModelSettingsPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let project {
-                modelPicker(project)
-                Divider()
                 if project.advancedMode {
                     advancedControls(project)
                 } else {
@@ -109,26 +107,6 @@ struct ModelSettingsPopover: View {
                 Text("Uses \(p.paintModel.label) with four or six authentic orthographic references.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        }
-    }
-
-    // MARK: model picker (both modes)
-
-    @ViewBuilder
-    private func modelPicker(_ p: Project) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Model").fontWeight(.semibold)
-                Spacer()
-                Text(p.shapeModel.detail).font(.caption).foregroundStyle(.tertiary)
-            }
-            Picker("", selection: modelBinding) {
-                ForEach([ShapeModel.multiview, .large]) { m in
-                    Text(m.label).tag(m)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
         }
     }
 
@@ -241,10 +219,6 @@ struct ModelSettingsPopover: View {
     private var advancedBinding: Binding<Bool> {
         Binding(get: { store.project(projectID)?.advancedMode ?? false },
                 set: { store.setAdvancedMode($0, for: projectID) })
-    }
-    private var modelBinding: Binding<ShapeModel> {
-        Binding(get: { store.project(projectID)?.shapeModel ?? .small },
-                set: { store.setShapeModel($0, for: projectID) })
     }
     private var qualityIndex: Binding<Int> {
         Binding(get: { QualityPreset.ordered.firstIndex(of: store.project(projectID)?.quality ?? .fast) ?? 1 },

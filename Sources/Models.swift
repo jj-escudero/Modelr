@@ -228,13 +228,10 @@ struct Project: Identifiable, Codable, Hashable {
         return generations.last
     }
 
-    /// Migration-aware (old four-value raws map onto Small/Large).
+    /// Historical raw values remain in generation records; all new Shape runs use Multiview.
     var shapeModel: ShapeModel {
-        get {
-            let model = ShapeModel(legacyRaw: modelRaw)
-            return model == .small ? .multiview : model
-        }
-        set { modelRaw = newValue.rawValue }
+        get { .multiview }
+        set { modelRaw = ShapeModel.multiview.rawValue }
     }
 
     var paintModel: PaintModel {

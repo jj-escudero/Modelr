@@ -9,11 +9,12 @@ struct OnboardingView: View {
 
     enum Choice: CaseIterable, Identifiable {
         case fastStart, bestQuality, everything
+        static var allCases: [Choice] { [.fastStart] }
         var id: Self { self }
 
         var title: String {
             switch self {
-            case .fastStart: return "Fast start"
+            case .fastStart: return "Multiview Shape"
             case .bestQuality: return "Best quality"
             case .everything: return "Everything"
             }

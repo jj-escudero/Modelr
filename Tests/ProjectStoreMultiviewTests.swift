@@ -154,4 +154,14 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         }
     }
 
+    func testHistoricShapeSettingsUseMultiviewWithoutChangingGenerationHistory() throws {
+        for raw in ["small", "large", "mini", "standard", "multiview"] {
+            var project = Project(name: "legacy")
+            project.modelRaw = raw
+            XCTAssertEqual(project.shapeModel, .multiview)
+            XCTAssertEqual(project.modelRaw, raw)
+            XCTAssertEqual(project.resolvedSettings.model, .multiview)
+        }
+    }
+
 }
