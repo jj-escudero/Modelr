@@ -71,8 +71,8 @@ enum SmokeRunner {
         }
         log("boot: phase=\(runtime.state.phase)")
 
-        if env["MODELR_STEP5D_SHAPE_ONLY"] == "1" {
-            try await shapeSingleReference(runtime: runtime)
+        if env["MODELR_STEP5D_SHAPE_ONLY"] == "1" || env["MODELR_STEP6_SHAPE_ONLY"] == "1" {
+            try await shapeOnly(runtime: runtime)
             return
         }
 
@@ -94,20 +94,34 @@ enum SmokeRunner {
         try await trellisSmoke(runtime: runtime)
     }
 
-    /// STEP5D: real Shape engine and exporter, isolated project, one authentic input.
-    private static func shapeSingleReference(runtime: AppRuntime) async throws {
+    /// Real Shape engine and exporter in an isolated smoke project. STEP 5D
+    /// keeps its one-view defaults; STEP 6 can exercise four authentic views
+    /// and the exact parameters of an archived regression case.
+    private static func shapeOnly(runtime: AppRuntime) async throws {
         if runtime.state.phase == .onboarding { runtime.dispatch(.onboardingSkipped) }
         guard runtime.state.installState(.shapeMultiview).isInstalled,
               let source = env["MODELR_SMOKE_IMAGE"] else { throw fail("Multiview weights or reference missing") }
+        let fourViews = env["MODELR_STEP6_SHAPE_ONLY"] == "1"
+        let budget = fourViews ? (env["MODELR_STEP6_TRIANGLES"].flatMap(Int.init) ?? 4000) : 4000
+        let steps = fourViews ? (env["MODELR_STEP6_STEPS"].flatMap(Int.init) ?? 20) : 20
+        let seed = fourViews ? (env["MODELR_STEP6_SEED"].flatMap(UInt64.init) ?? 20261226) : 20261226
         let store = runtime.store
         let p = store.newProject()
-        store.rename(p.id, to: "STEP5D single reference")
+        store.rename(p.id, to: fourViews ? "STEP6 four-view geometry" : "STEP5D single reference")
         store.setShapeModel(.multiview, for: p.id)
         store.setImage(fromURL: URL(fileURLWithPath: source), for: p.id)
-        store.setTriangleLimit(4000, for: p.id)
+        if fourViews {
+            guard let folder = env["MODELR_SMOKE_REFERENCES"] else { throw fail("Four-view reference folder missing") }
+            for view in ["left", "back", "right"] {
+                let url = URL(fileURLWithPath: folder).appendingPathComponent(view + ".png")
+                guard FileManager.default.fileExists(atPath: url.path) else { throw fail("Missing reference: " + view) }
+                store.setMultiviewImage(fromURL: url, view: view, for: p.id)
+            }
+        }
+        store.setTriangleLimit(budget, for: p.id)
         store.setAdvancedMode(true, for: p.id)
-        store.setSteps(20, for: p.id)
-        store.setSeed(20261226, for: p.id)
+        store.setSteps(steps, for: p.id)
+        store.setSeed(seed, for: p.id)
         log("Shape requested")
         runtime.requestGenerate(p.id)
         var previous = ""
@@ -122,7 +136,8 @@ enum SmokeRunner {
         guard let project = store.project(p.id), let gen = project.currentGeneration,
               gen.shapeModel == .multiview,
               let mesh = store.meshURL(for: project), let faces = gen.triangleCountRaw,
-              faces <= 4000, gen.multiViewImagesRaw?.isEmpty != false else {
+              faces <= budget,
+              Set(gen.multiViewImagesRaw?.keys.map { $0 } ?? []) == (fourViews ? Set(["left", "back", "right"]) : Set<String>()) else {
             throw fail("Multiview output or triangle limit invalid")
         }
         try MeshExporter.export(meshURL: mesh, texture: nil, format: .glb, to: outDir.appendingPathComponent("shape.glb"))

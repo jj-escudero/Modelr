@@ -91,7 +91,7 @@ struct ModelSettingsPopover: View {
                     }
                     .fixedSize()
                 }
-                Text("Up to \(limit.formatted()) triangles. Simplifies before UVs and paint.")
+                Text("Up to \(limit.formatted()) triangles. New shapes are further optimized by about 10% when safe.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Toggle("Generate texture automatically", isOn: Binding(
