@@ -17,3 +17,7 @@ docs/e2e/
 
 # Local model checkpoints and prototype outputs
 runtime/
+
+# Python bytecode caches
+__pycache__/
+*.pyc
