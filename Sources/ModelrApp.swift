@@ -101,7 +101,7 @@ private struct NativePaintFocusView: View {
             Image(systemName: "cpu")
                 .font(.system(size: 48, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("TRELLIS.2 Paint").font(.title2.weight(.semibold))
+            Text("\(runtime.lastPaintRunDetails[projectID]?.model ?? "TRELLIS.2") Paint").font(.title2.weight(.semibold))
             Text(runtime.store.project(projectID)?.name ?? "Project")
                 .font(.headline)
             Text("Local Metal · 1024 inference · 2048 PBR atlas")

@@ -28,9 +28,7 @@ In the Shape settings popover:
 
 ## texture an existing mesh
 
-Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh and supports one front reference plus up to five optional orthographic references. Paint uses the selected RGB/PBR model and the same projection workflow; changing the input images and painting again creates a new version without regenerating or modifying the source. Use transparent orthographic cutouts for reliable alignment. TRELLIS requires four cardinal views and uses six if both vertical views are supplied.
-
-In Paint settings, **Preserve original UVs** uses a usable 0–1 UV atlas as supplied (no xatlas re-unwrap); use a non-overlapping atlas. Otherwise Modelr creates new UVs. Imported meshes are not decimated unless **Limit triangles** is enabled; simplification uses new UVs for the legacy engines. TRELLIS never simplifies a receiver and preserves available original UVs. UVs, geometry and reference snapshots are versioned separately. Import currently supports static triangulated single-object/single-primitive GLBs (node transforms are baked into positions) and OBJ triangles/quads. Existing materials are replaced rather than edited; UV seam vertices can be split on OBJ import, normals are rebuilt, and rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
+Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh. Provide authentic front, left, back and right cutouts; top and bottom are used together when available. Paint creates a new version without regenerating or simplifying the source. Existing usable UVs are preserved; otherwise an atlas is unwrapped once. Static triangulated single-object/single-primitive GLBs (node transforms baked into positions) and OBJ triangles/quads are supported; rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
 
 ## architecture!!
 
@@ -55,7 +53,7 @@ MainActor
                          │
                 ┌────────┴────────┐
                 ShapeEngine        PaintEngine        (serial, off-main)
-                → Hy3DMLX          → HunyuanPaintMLX or TRELLIS.2 native Metal
+                → Hy3DMLX          → TRELLIS.2 / SMD-TRELLIS.2 native Metal
 ```
 
 ## misc
@@ -71,20 +69,10 @@ unzip it, and move `Modelr.app` to Applications. remove from quarentine:
 xattr -dr com.apple.quarantine /Applications/Modelr.app
 ```
 
-## Experimental TRELLIS.2 Paint (local validation)
+## TRELLIS Paint (local validation)
 
-Choose **TRELLIS.2** in Paint settings. In Settings → Models, use **Link verified GGUF folder…** to select a folder containing the four exact 1024 GGUF files listed in [the runtime notes](vendor/trellis2/INTEGRATION.md). Existing local weights are SHA-256 verified and linked rather than copied. No downloads or terminal are required to paint. The original Color and PBR engines remain available.
+Paint has exactly two engines: **TRELLIS.2** (12 steps, original quality) and **SMD-TRELLIS.2** (4 distilled steps, faster; approved STEP5 candidate). Neither switches automatically. Both use native Metal, four or six authentic orthographic references, 1024 field / 2048 PBR atlas and the same visibility-guided bake. In Settings → Models choose **Import verified GGUF folder…** for each engine. TRELLIS.2 links the four verified files; SMD imports its separate student GGUF, sharing the verified auxiliary weights if TRELLIS.2 is already installed. No terminal or download is required at inference time. See [runtime and license notes](vendor/trellis2/INTEGRATION.md) for hashes and requirements.
 
-TRELLIS.2 uses front, left, back and right (plus top and bottom when both authentic references exist), native Metal, 12 steps, 1024 texture-field resolution, 2048 PBR atlas. The fixed Shape is encoded once; no Shape regeneration, dense bake, remeshing, or decimation. Selecting a previously painted version preserves its exact UV receiver provided it matches the Shape; a raw Shape without UVs gets one xatlas unwrap, with seam duplicates retaining corner positions and normals. Attach an optional matching tangent-space normal PNG using the normal-map menu on the painted viewport; GLB embeds it with the albedo and metallic-roughness textures.
+Paint never simplifies or remeshes the source. Selecting a previously painted version preserves its exact UV receiver provided it matches the Shape; a raw Shape without UVs gets one xatlas unwrap, with seam duplicates retaining corner positions and normals. Attach an optional matching tangent-space normal PNG using the normal-map menu on the painted viewport; GLB embeds it with the albedo and metallic-roughness textures. Old Color/PBR generations remain viewable and exportable; their engines and quality controls are retired. Selecting a new Paint run defaults to TRELLIS.2 if a project had a retired engine. Existing Shape generation is unchanged.
 
-The app can be built with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer make build` (which prepares the pinned native runtime if missing). See [runtime and license notes](vendor/trellis2/INTEGRATION.md). This is an experimental local build, not a distributed model bundle.
-
-**Legacy PBR diffusion guides:** the original PBR model retains its optional all-view denoising guides and occlusion repair, separate from TRELLIS.
-
-### Local PBR surface repair (Multiview)
-
-For a source build, run `bash scripts/setup_pbr_runtime.sh` once. The PBR panel's
-**Repair occlusions** switch is enabled by default; disable it for the original
-paint path without the Python dependency. Color/RGB is unchanged. The PBR worker
-runs locally, makes no downloads during paint, and modifies base color only.
-The legacy all-view diffusion guide setting remains independent of occlusion repair.
+Build locally with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer make build`. This is a local validation build, not a distributed model bundle.

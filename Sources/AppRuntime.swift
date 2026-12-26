@@ -15,8 +15,6 @@ final class AppRuntime {
     /// Latest streamed preview mesh per project (shape denoise). Transient view
     /// data, token-guarded against stale engine callbacks.
     private(set) var shapePreviews: [Project.ID: URL] = [:]
-    /// Latest streamed multiview grid per project (paint denoise).
-    private(set) var paintViewPreviews: [Project.ID: URL] = [:]
     /// Bumped when generation is requested without weights — the UI routes to
     /// Settings → Models (§4.9 weightsMissing: never a bare error).
     private(set) var modelManagerSignal = 0
@@ -144,7 +142,7 @@ final class AppRuntime {
         dispatch(.shapeCancelRequested(project: id))
         dispatch(.paintCancelRequested(project: id))
         shapePreviews[id] = nil
-        paintViewPreviews[id] = nil
+
         lastShapeRunDetails[id] = nil
         lastPaintRunDetails[id] = nil
         store.delete(id)
@@ -250,7 +248,7 @@ final class AppRuntime {
                 let staged = try store.stagePaintRun(for: project, sourceShapeID: automatic?.source,
                                                      settingsOverride: automatic?.settings)
                 stagedPaints[project] = (token, staged)
-                paintViewPreviews[project] = nil
+
                 // The resolved paint seed (the initial-noise seed the pipeline runs
                 // with) — recorded on the version and shown in the failure details.
                 lastPaintRunDetails[project] = RunDetails(model: staged.settings.model.label,
@@ -262,43 +260,10 @@ final class AppRuntime {
             }
 
         case .unwrapPaintMesh(let project, let token):
-            // §4.5 prep: QEM-decimate the shape mesh to the run's face budget before
-            // the engine, whose internal xatlas unwrap + rasterizer cost scales with
-            // triangle count (the known #1 perf issue — ~238 s to paint a 240k-vert
-            // mesh, dominated by unwrap+raster). On decimation failure the original
-            // mesh is painted instead — slow but correct. The pipeline still unwraps
-            // internally; this stage owns the face budget + early mesh validation.
-            guard let (stagedToken, staged) = stagedPaints[project], stagedToken == token else {
-                dispatch(.paintUnwrapFinished(project: project, token: token,
-                                              error: "The run's staged files were lost."))
-                break
-            }
-            let src = staged.shapeMesh
-            let dst = staged.prepMesh
-            // Imported projects preserve original faces unless explicitly limited.
-            if staged.settings.model == .trellis || (staged.source.isImported && staged.triangleLimit == nil) {
-                dispatch(.paintUnwrapFinished(project: project, token: token, error: nil))
-                break
-            }
-            let budget = staged.source.isImported ? (staged.triangleLimit ?? Int.max) : staged.settings.faces
-            let strict = staged.source.isImported
-            Task.detached(priority: .userInitiated) { [bridge] in
-                let outcome = MeshDecimator.decimateMeshFile(at: src, faceBudget: budget, to: dst)
-                let error: String?
-                switch outcome {
-                case .decimated(let stats), .unchanged(let stats):
-                    error = strict && stats.outputFaces > budget
-                        ? "Couldn't safely reach the requested triangle limit. Try a higher limit." : nil
-                case .fallback:
-                    // Undecimated fallback (§4.5): scrub any partial prep file so
-                    // the engine picks up the original mesh.
-                    try? FileManager.default.removeItem(at: dst)
-                    error = strict ? "Couldn't safely simplify the imported mesh." : nil
-                case .unreadable(let message):
-                    error = message                      // genuinely bad mesh → Failed
-                }
-                bridge.send(.paintUnwrapFinished(project: project, token: token, error: error))
-            }
+            // Both native texture-only engines operate on the immutable Shape.
+            // No QEM prep mesh or face-budget decimation is permitted in Paint.
+            let error = stagedPaints[project]?.token == token ? nil : "The run's staged files were lost."
+            dispatch(.paintUnwrapFinished(project: project, token: token, error: error))
 
         case .startPaintEngine(let project, let token):
             startPaintEngine(project: project, token: token)
@@ -311,8 +276,7 @@ final class AppRuntime {
             }
             stagedPaints[project] = nil
             let error = store.commitPaintRun(staged)
-            paintViewPreviews[project] = nil
-            store.clearPaintStreamFiles(for: project)
+
             dispatch(.paintCommitFinished(project: project, token: token, error: error))
 
         case .discardPaintStaging(let project, let token):
@@ -320,8 +284,7 @@ final class AppRuntime {
                 stagedPaints[project] = nil
                 store.discardPaintRun(staged)
             }
-            paintViewPreviews[project] = nil
-            store.clearPaintStreamFiles(for: project)
+
 
         // engine arbiter
         case .grantEngine(let key):
@@ -416,21 +379,12 @@ final class AppRuntime {
             return
         }
         let bridge = bridge
-        let viewsDir = staged.outMesh.deletingLastPathComponent()
         let onProgress: (String, Double?) -> Void = { stage, fraction in
             if let mapped = Self.mapPaintStage(stage) {
                 bridge.send(.paintEngineStage(project: project, token: token,
                                               stage: mapped, fraction: fraction))
             }
         }
-        let onViews: (URL) -> Void = { url in
-            Task { @MainActor in
-                guard let self = bridge.runtime,
-                      self.state.paint[project]?.token == token else { return }
-                self.paintViewPreviews[project] = url
-            }
-        }
-        var run: PaintEngine.Run!
         let onFinish: (GenerationOutcome) -> Void = { outcome in
             let result: EngineResult
             switch outcome {
@@ -440,33 +394,8 @@ final class AppRuntime {
             }
             bridge.send(.paintEngineFinished(project: project, token: token, result: result))
         }
-        // Large → 2.1 PBR (albedo + metallic-roughness); Small → 2.0 Color (RGB).
-        if staged.settings.model == .trellis {
-            run = paintEngine.paintTrellis(staged: staged, weightsRoot: weightsRoot,
+        let run = paintEngine.paintTrellis(staged: staged, weightsRoot: weightsRoot,
                                            onProgress: onProgress, onFinish: onFinish)
-        } else if staged.settings.model == .large {
-            run = paintEngine.paintPBR(
-                meshURL: staged.engineMesh, imageURL: staged.image,
-                preservedUVURL: staged.preservedUV,
-                referenceViews: staged.referenceViews,
-                repairOcclusions: staged.settings.repairOcclusions, diffusionViews: staged.settings.diffusionReferences ? staged.referenceViews : [:],
-                output: staged.outMesh, texture: staged.outTexture, mrTexture: staged.outMR,
-                weightsRoot: weightsRoot,
-                res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,
-                superres: staged.settings.superres, seed: staged.seed, viewsDir: viewsDir,
-                onProgress: onProgress, onViews: onViews, onFinish: onFinish)
-        } else {
-            run = paintEngine.paint(
-                meshURL: staged.engineMesh,      // decimated prep mesh when present (§4.5)
-                imageURL: staged.image,
-                preservedUVURL: staged.preservedUV,
-                referenceViews: staged.referenceViews,
-                output: staged.outMesh, texture: staged.outTexture,
-                weightsRoot: weightsRoot,
-                res: staged.settings.res, steps: staged.settings.steps, tex: staged.settings.tex,
-                superres: staged.settings.superres, seed: staged.seed, viewsDir: viewsDir,
-                onProgress: onProgress, onViews: onViews, onFinish: onFinish)
-        }
         engineRuns[key] = run
     }
 
@@ -485,12 +414,7 @@ final class AppRuntime {
         return nil                              // Loading model… / Done
     }
 
-    /// HunyuanPaintMLX emits: "Loading paint model", "Unwrapping UVs", "Rendering
-    /// control maps", "Painting (k/N)", "Decoding views", "Super-resolving",
-    /// "Baking texture", "Done". "Unwrapping UVs" arrives with weights already
-    /// resident, so it marks the Rendering stage boundary (§4.5 LoadingModel →
-    /// Rendering: weights resident); inpainting has no separate engine signal and
-    /// is passed through on completion.
+    /// Map native Paint progress into reducer stages.
     static func mapPaintStage(_ stage: String) -> PaintStage? {
         if stage.hasPrefix("Unwrapping") || stage.hasPrefix("Rendering") { return .rendering }
         if stage.hasPrefix("Painting") {
@@ -498,7 +422,6 @@ final class AppRuntime {
             return .denoising(step: step, total: total)
         }
         if stage.hasPrefix("Decoding") { return .decoding }
-        if stage.hasPrefix("Super-resolving") { return .upscaling }
         if stage.hasPrefix("Baking") { return .baking }
         return nil                              // Loading paint model / Done
     }

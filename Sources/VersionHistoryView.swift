@@ -115,7 +115,7 @@ struct VersionHistoryView: View {
     private func metaLine(_ gen: Generation) -> String {
         if gen.kind == .paint {
             let guides = gen.paintDiffusionReferenceCountRaw ?? 1
-            return "\(gen.paintModel.label) · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px · \(guides) AI guide\(guides == 1 ? "" : "s")"
+            return "\(gen.paintModelLabel) · \(gen.paintStepsRaw ?? 0) steps · \(gen.paintResRaw ?? 0)px · \(guides) AI guide\(guides == 1 ? "" : "s")"
         }
         return gen.quantization == .full
             ? "\(gen.steps) steps"

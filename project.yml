@@ -8,8 +8,8 @@ options:
 packages:
   Hy3DMLX:
     path: Packages/Hy3DMLX
-  HunyuanPaintMLX:
-    path: Packages/HunyuanPaintMLX
+  ModelrUV:
+    path: Packages/ModelrUV
 
 settings:
   base:
@@ -44,20 +44,11 @@ targets:
       - path: runtime/trellis
         type: folder
         buildPhase: resources
-      - path: scripts/pbr_occlusion_trial/experiments/edge_witness
-        type: folder
-        buildPhase: resources
-      - path: scripts/pbr_occlusion_trial/app_worker.py
-        buildPhase: resources
-      - path: scripts/pbr_occlusion_trial/run.py
-        buildPhase: resources
-      - path: scripts/pbr_material_continuity.py
-        buildPhase: resources
     dependencies:
       - package: Hy3DMLX
         product: Hy3DMLX
-      - package: HunyuanPaintMLX
-        product: HunyuanPaintMLX
+      - package: ModelrUV
+        product: ModelrUV
     settings:
       base:
         PRODUCT_NAME: Modelr Multiview
@@ -85,6 +76,10 @@ targets:
       - Sources/ProjectStore.swift
       - Sources/MeshViewer.swift
       - Sources/BackgroundRemover.swift
+      - Sources/UVReceiver.swift
+    dependencies:
+      - package: ModelrUV
+        product: ModelrUV
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zimeng.ModelrMultiviewTests

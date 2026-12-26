@@ -2,7 +2,6 @@ import Foundation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
-import HunyuanPaintMLX
 import Darwin
 
 /// Texture-only runtime. The native helpers are relocatable app resources,
@@ -32,8 +31,10 @@ enum TrellisEngine {
     static func execute(staged: ProjectStore.StagedPaintRun, root: URL,
                         run: PaintEngine.Run, onProgress: (String, Double?) -> Void) throws {
         let fm = FileManager.default
+        let model = staged.settings.model
+        let executable = model == .smd ? "texture-field-smd" : "texture-field"
         guard let runtime = Bundle.main.resourceURL?.appendingPathComponent("trellis"),
-              fm.isExecutableFile(atPath: runtime.appendingPathComponent("texture-field").path),
+              fm.isExecutableFile(atPath: runtime.appendingPathComponent(executable).path),
               fm.isExecutableFile(atPath: runtime.appendingPathComponent("preset-baker").path) else {
             throw TrellisContract.failure("TRELLIS native runtime is missing from this build.")
         }
@@ -54,7 +55,7 @@ enum TrellisEngine {
             // No recomputation of normals, UVs, positions or indices.
             try fm.copyItem(at: existing, to: staged.outMesh)
         } else {
-            try makeReceiver(source: staged.shapeMesh, uv: staged.preservedUV, to: staged.outMesh)
+            try UVReceiver.makeReceiver(source: staged.shapeMesh, uv: staged.preservedUV, to: staged.outMesh)
         }
         let source = try MeshExporter.read(meshURL: staged.shapeMesh, textureURL: nil)
         let target = try MeshExporter.read(meshURL: staged.outMesh, textureURL: placeholder)
@@ -71,9 +72,11 @@ enum TrellisEngine {
         }
         environment["TRELLIS_STEP2_VISIBILITY"] = "1"
         environment["TRELLIS_DUMP_POST"] = field.path
+        if model == .smd { environment["TRELLIS_SMD_STUDENT"] = "1" }
+        if environment["MODELR_UI_SMOKE"] == "1" { environment["TRELLIS_DBG_STEP"] = "1" }
         let args = ["--model", "trellis", "--texture-mesh", condition.path, "--models", root.path,
                     "--backend", "MTL", "--gpu", "0", "--require-gpu", "--res", "512",
-                    "--tex-res", "1024", "--atlas", "2048", "--steps", "12",
+                    "--tex-res", "1024", "--atlas", "2048", "--steps", String(staged.settings.steps),
                     "--seed", String(UInt32(truncatingIfNeeded: staged.seed)), "--webp", "off",
                     "--normal-map", "off", "--front-axis", "-y", "--blend-temp", "2.0",
                     "--yaw-offset", "0", "--mv-stages", "tex"]
@@ -83,9 +86,9 @@ enum TrellisEngine {
         // Enable it only in the explicitly requested diagnostic smoke harness.
         let profile = environment["MODELR_UI_SMOKE"] == "1" &&
                       environment["MODELR_STEP4_PROFILE"] == "1"
-        try process(runtime.appendingPathComponent("texture-field"), args: args + (profile ? ["--verbose"] : []),
+        try process(runtime.appendingPathComponent(executable), args: args + (profile ? ["--verbose"] : []),
                     environment: environment, log: url("infer.log"), run: run) { line in
-            if let (k, n) = TrellisContract.progress(line) {
+            if let (k, n) = TrellisContract.progress(line), n == staged.settings.steps {
                 onProgress("Painting (\(k)/\(n))", 0.1 + 0.8 * Double(k) / Double(n))
             }
             if line.contains("[tex 4/4]") { onProgress("Decoding PBR field", 0.92) }
@@ -114,42 +117,12 @@ enum TrellisEngine {
             try fm.copyItem(at: src, to: dst)
         }
         try checkCancel()
-    }
-
-    /// Build a UV receiver once when Shape has no atlas. Atlas seam duplicates
-    /// retain the original corner positions and normals; verify the xatlas remap
-    /// matches the source indices in order. With an existing UV sidecar, all
-    /// source bytes (including indices) are retained verbatim.
-    private static func makeReceiver(source: URL, uv: URL?, to output: URL) throws {
-        let mesh = try MeshExporter.read(meshURL: source, textureURL: nil)
-        var data = Data()
-        func append<T>(_ values: [T]) { values.withUnsafeBytes { data.append(contentsOf: $0) } }
-        if let uv {
-            let bytes = try Data(contentsOf: uv)
-            guard bytes.count == mesh.vertCount * 8 else { throw TrellisContract.failure("Original UV array is invalid.") }
-            append([Int32(mesh.vertCount), Int32(mesh.faceCount)])
-            data.append(mesh.rawVerts); data.append(mesh.rawNormals); data.append(bytes); data.append(mesh.rawFaces)
-        } else {
-            guard let atlas = xatlasUnwrap(vertices: mesh.verts, vertexCount: mesh.vertCount,
-                                           faces: mesh.indices, faceCount: mesh.faceCount),
-                  atlas.indices.count == mesh.indices.count,
-                  atlas.indices.allSatisfy({ Int($0) < atlas.vmapping.count }),
-                  atlas.vmapping.allSatisfy({ Int($0) < mesh.vertCount }),
-                  atlas.indices.map({ atlas.vmapping[Int($0)] }) == mesh.indices else {
-                throw TrellisContract.failure("UV unwrap did not preserve all original triangle corners.")
+        if environment["MODELR_UI_SMOKE"] == "1", let path = environment["MODELR_SMOKE_OUT"] {
+            let folder = URL(fileURLWithPath: path)
+            for name in ["baked-audit.json", "baked-coverage.raw", "baked-strict-hits.raw"] {
+                try fm.copyItem(at: url(name), to: folder.appendingPathComponent(name))
             }
-            append([Int32(atlas.vertexCount), Int32(mesh.faceCount)])
-            for raw in [mesh.rawVerts, mesh.rawNormals] {
-                for i in atlas.vmapping {
-                    let offset = Int(i) * 12
-                    data.append(raw.subdata(in: offset..<offset+12))
-                }
-            }
-            var uv = atlas.uvs
-            for i in 0..<atlas.vertexCount { uv[i*2+1] = 1 - uv[i*2+1] }
-            append(uv); append(atlas.indices)
         }
-        try data.write(to: output, options: .atomic)
     }
 
     /// ImageIO writes non-premultiplied RGBA bytes; glTF interprets baseColor

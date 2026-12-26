@@ -91,10 +91,10 @@ private struct ModelRow: View {
         switch state {
         case .notInstalled:
             Menu {
-                if model != .paintTrellis { Button("Download (\(OnboardingView.gb(catalog.totalBytes)))") {
+                if !model.isNativePaint { Button("Download (\(OnboardingView.gb(catalog.totalBytes)))") {
                     runtime.install(model)
                 } }
-                Button(model == .paintTrellis ? "Link verified GGUF folder…" : "Import weights folder…") { importTarget = model }
+                Button(model.isNativePaint ? "Import verified GGUF folder…" : "Import weights folder…") { importTarget = model }
             } label: {
                 Text("Install").frame(maxWidth: .infinity)
             }
@@ -113,8 +113,8 @@ private struct ModelRow: View {
         case .paused:
             HStack(spacing: 8) {
                 Button("Cancel", role: .destructive) { runtime.removeInstall(model) }
-                if model == .paintTrellis {
-                    Button("Link folder…") { importTarget = model }
+                if model.isNativePaint {
+                    Button("Import folder…") { importTarget = model }
                 } else {
                     Button { runtime.resumeInstall(model) } label: { Text("Resume") }
                         .buttonStyle(.borderedProminent)
@@ -134,7 +134,7 @@ private struct ModelRow: View {
         case .failed:
             HStack(spacing: 8) {
                 Button("Import…") { importTarget = model }
-                if model != .paintTrellis { Button("Retry") { runtime.retryInstall(model) }
+                if !model.isNativePaint { Button("Retry") { runtime.retryInstall(model) }
                     .buttonStyle(.borderedProminent) }
             }
         }
@@ -146,7 +146,7 @@ private struct ModelRow: View {
     private var statusLine: some View {
         switch state {
         case .notInstalled:
-            Label(model == .paintTrellis ? "Link local pretrained GGUF weights" : "\(OnboardingView.gb(catalog.totalBytes)) download",
+            Label(model.isNativePaint ? "Local GGUF weights · import verified folder" : "\(OnboardingView.gb(catalog.totalBytes)) download",
                   systemImage: "arrow.down.circle.dotted")
                 .font(.caption).foregroundStyle(.tertiary)
 

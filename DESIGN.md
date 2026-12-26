@@ -96,8 +96,8 @@ app data lives under `~/Library/Application Support/Modelr/`.
 models/
   shape-small/
   shape-large/
-  paint-small/
-  paint-large/
+  paint-trellis/
+  paint-smd/
 projects.json
 projects/<uuid>/
 ```

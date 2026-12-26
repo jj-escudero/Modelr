@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import UniformTypeIdentifiers
-import HunyuanPaintMLX
 
 /// Env-triggered self-drive harness (DESIGN.md §8.4). When `MODELR_UI_SMOKE=1`,
 /// the app walks its own real flow — onboarding → project → import image →
@@ -55,87 +54,6 @@ enum SmokeRunner {
         fflush(stdout)
     }
 
-    /// GPU-only regression with no diffusion weights: project four to six cutouts of
-    /// distinct colors from a denser source onto a triangulated low-poly box.
-    private static func projectionSmoke() throws {
-        let v: [Float] = [-1,-1,-1, 1,-1,-1, 1,1,-1, -1,1,-1,
-                          -1,-1,1, 1,-1,1, 1,1,1, -1,1,1]
-        let f: [UInt32] = [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4,
-                           3,7,6,3,6,2, 0,4,7,0,7,3, 1,2,6,1,6,5]
-        let low = LoadedMesh(vertices: v, faces: f)
-        // Split each face into three around its center; identical surface, more triangles.
-        var dv = v, df: [UInt32] = []
-        for i in stride(from: 0, to: f.count, by: 3) {
-            let a = f[i], b = f[i+1], c = f[i+2], mid = UInt32(dv.count/3)
-            for k in 0..<3 { dv.append((v[Int(a)*3+k] + v[Int(b)*3+k] + v[Int(c)*3+k])/3) }
-            df += [a,b,mid,b,c,mid,c,a,mid]
-        }
-        let high = LoadedMesh(vertices: dv, faces: df)
-        var refs: [String: String] = [:]
-        for (key, color) in [("front", NSColor.red), ("left", .green), ("back", .blue), ("right", .yellow), ("top", .magenta), ("bottom", .cyan)] {
-            let image = NSImage(size: NSSize(width: 64, height: 64))
-            image.lockFocus()
-            color.setFill()
-            NSRect(x: 8, y: 8, width: 48, height: 48).fill()
-            image.unlockFocus()
-            guard let png = image.pngData() else { throw fail("Couldn't create reference fixture") }
-            let url = outDir.appendingPathComponent("reference-\(key).png")
-            try png.write(to: url)
-            refs[key] = url.path
-        }
-        let pipe = PaintPipeline(weightsRoot: "", tex: 128, superRes: false)
-        // Preserve the original four-view behavior, and independently exercise both
-        // optional cameras (top-only, bottom-only, then all six).
-        let combinations: [[String]] = env["MODELR_SMOKE_IMPORTED_UV"] == "1" ? [] : [[], ["top"], ["bottom"], ["top", "bottom"]]
-        for optional in combinations {
-            let selected = refs.filter { !["top", "bottom"].contains($0.key) || optional.contains($0.key) }
-            guard let r = try pipe.projectRGB(mesh: low, denseMesh: high, referencePaths: selected),
-                  r.faces.count == f.count else { throw fail("Projection did not preserve the low-poly face count") }
-            let suffix = optional.isEmpty ? "four" : optional.joined(separator: "-")
-            try r.albedoPNG.write(to: outDir.appendingPathComponent("projection-\(suffix).png"))
-            guard let bitmap = NSBitmapImageRep(data: r.albedoPNG) else { throw fail("Invalid atlas PNG") }
-            var hits = [Int](repeating: 0, count: 6)
-            for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
-                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                let r = color.redComponent, g = color.greenComponent, b = color.blueComponent
-                if r > 0.65 && r > g + 0.3 && r > b + 0.3 { hits[0] += 1 }
-                if g > 0.65 && g > r + 0.3 && g > b + 0.3 { hits[1] += 1 }
-                if b > 0.65 && b > r + 0.3 && b > g + 0.3 { hits[2] += 1 }
-                if r > 0.65 && g > 0.65 && min(r,g) > b + 0.3 { hits[3] += 1 }
-                if r > 0.65 && b > 0.65 && min(r,b) > g + 0.3 { hits[4] += 1 }
-                if g > 0.65 && b > 0.65 && min(g,b) > r + 0.3 { hits[5] += 1 }
-            } }
-            guard hits.prefix(4).allSatisfy({ $0 > 100 }),
-                  (!optional.contains("top") || hits[4] > 100),
-                  (!optional.contains("bottom") || hits[5] > 100) else {
-                throw fail("Projection colors missing for \(suffix): \(hits)")
-            }
-            log("Projection \(suffix): dense \(high.faceCount) → low \(low.faceCount) triangles, color pixels \(hits)")
-        }
-        // Existing UV layout: bake a single reference while retaining all input
-        // vertex/face/UV arrays byte-for-byte, including UV seam duplicates.
-        var existingVertices: [Float] = [], existingFaces: [UInt32] = [], existingUV: [Float] = []
-        for i in stride(from: 0, to: f.count, by: 3) {
-            let face = i/3, base = UInt32(existingVertices.count/3)
-            let x = Float(face % 4) * 0.25 + 0.02, y = Float(face / 4) / 3 + 0.02
-            for j in 0..<3 {
-                let v0 = Int(f[i+j])*3
-                existingVertices += Array(v[v0..<v0+3])
-            }
-            existingFaces += [base,base+1,base+2]
-            existingUV += [x,y, x+0.20,y, x,y+0.26]
-        }
-        let existing = LoadedMesh(vertices: existingVertices, faces: existingFaces, uvs: existingUV)
-        guard let front = refs["front"],
-              let painted = try pipe.projectRGB(mesh: existing, referencePaths: ["front": front]),
-              painted.vertices == existingVertices, painted.faces == existingFaces, painted.uvs == existingUV else {
-            throw fail("Imported UVs or geometry were changed")
-        }
-        try painted.albedoPNG.write(to: outDir.appendingPathComponent("projection-preserved-uv.png"))
-        log("Projection imported UV: one reference, \(painted.faces.count / 3) unchanged triangles, exact UV coordinates")
-
-    }
-
     // MARK: - main walk
 
     private static func run(runtime: AppRuntime) async throws {
@@ -145,10 +63,7 @@ enum SmokeRunner {
         outDir = URL(fileURLWithPath: outPath, isDirectory: true)
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
-        if env["MODELR_SMOKE_PROJECTION"] == "1" {
-            try projectionSmoke()
-            return
-        }
+
 
         // 1. Boot settles (scan → migrate → onboarding|ready).
         try await waitUntil("boot", 30) {
@@ -171,149 +86,14 @@ enum SmokeRunner {
             return
         }
 
-        let modelChoice = env["MODELR_SMOKE_MODEL"] ?? "small"
-        guard modelChoice == "small" || modelChoice == "large" else {
-            throw fail("MODELR_SMOKE_MODEL must be small or large (got \(modelChoice))")
-        }
-        let shapeModel: ShapeModel = modelChoice == "large" ? .large : .small
-        let paintModel: PaintModel = modelChoice == "large" ? .large : .small
-        let needed = [shapeModel.modelID, paintModel.modelID]
-
-        // 2. Onboarding: capture the sheet, then complete it in import mode —
-        //    weights come from a local folder through the real import/verify path
-        //    (the import runs whether or not onboarding appeared, so a warm
-        //    container can still add a missing pair).
-        let onboardingShown = runtime.state.phase == .onboarding
-        if onboardingShown {
-            await settle()
-            capture("01-onboarding")
-        }
-        if let importRoot = env["MODELR_SMOKE_IMPORT"] {
-            let root = URL(fileURLWithPath: importRoot, isDirectory: true)
-            for model in needed where !runtime.state.installState(model).isInstalled {
-                log("importing \(model.rawValue) from \(root.path)")
-                runtime.importWeights(model, from: root.appendingPathComponent(model.slug))
-                try await waitUntil("import \(model.rawValue)", 1800) {
-                    switch runtime.state.installState(model) {
-                    case .installed, .failed: return true
-                    default: return false
-                    }
-                }
-                if case .failed(let message) = runtime.state.installState(model) {
-                    throw fail("import \(model.rawValue) failed: \(message)")
-                }
-                log("imported \(model.rawValue)")
-            }
-        }
-        if onboardingShown {
-            runtime.dispatch(.onboardingSkipped)
-            try await waitUntil("onboarding complete", 10) { runtime.state.phase == .ready }
-            log("onboarding: complete")
-        }
-
-        for model in needed where !runtime.state.installState(model).isInstalled {
-            throw fail("\(model.rawValue) is not installed; set MODELR_SMOKE_IMPORT or preinstall")
-        }
-
-        // 3. Project + demo image.
-        guard let imagePath = env["MODELR_SMOKE_IMAGE"], !imagePath.isEmpty else {
-            throw fail("MODELR_SMOKE_IMAGE is required")
-        }
-        let store = runtime.store
-        let project = store.newProject()
-        store.rename(project.id, to: "Smoke \(modelChoice)")
-        store.setShapeModel(shapeModel, for: project.id)
-        store.setPaintModel(paintModel, for: project.id)
-        store.setImage(fromURL: URL(fileURLWithPath: imagePath), for: project.id)
-        if let importError = store.importErrors[project.id] {
-            throw fail("image import failed: \(importError)")
-        }
-        guard store.project(project.id)?.inputImageName != nil else {
-            throw fail("image import produced no input.png")
-        }
-        log("project: created, image imported, model=\(modelChoice)")
-
-        // 4. Generate (shape).
-        runtime.requestGenerate(project.id)
-        var capturedGenerating = false
-        try await waitUntil("shape run", 1800) {
-            let state = runtime.state.shapeState(project.id)
-            if case .denoising = state, !capturedGenerating,
-               runtime.shapePreviews[project.id] != nil {
-                capturedGenerating = true
-                capture("02-generating-preview")
-            }
-            if case .failed(let stage, let message) = state {
-                lastFailure = "shape failed at \(stage): \(message)"
-                return true
-            }
-            return state == .idle && store.project(project.id)?.currentGeneration?.kind == .shape
-        }
-        if let failure = lastFailure { throw fail(failure) }
-        if !capturedGenerating { log("note: shape finished before a preview frame was captured") }
-        guard let shapeGen = store.project(project.id)?.currentGeneration, shapeGen.kind == .shape else {
-            throw fail("no shape generation was committed")
-        }
-        log(String(format: "shape: committed in %.1fs (seed %@)",
-                   shapeGen.durationSeconds ?? -1,
-                   shapeGen.seedRaw.map(String.init) ?? "?"))
-        await settle()
-        capture("03-shape-done")
-
-        // 5. Paint.
-        runtime.requestPaint(project.id)
-        var capturedPainting = false
-        try await waitUntil("paint run", 3600) {
-            let state = runtime.state.paintState(project.id)
-            if case .denoising = state, !capturedPainting,
-               runtime.paintViewPreviews[project.id] != nil {
-                capturedPainting = true
-                capture("04-painting-views")
-            }
-            if case .failed(let stage, let message) = state {
-                lastFailure = "paint failed at \(stage): \(message)"
-                return true
-            }
-            return state == .idle && store.project(project.id)?.currentGeneration?.kind == .paint
-        }
-        if let failure = lastFailure { throw fail(failure) }
-        guard let paintGen = store.project(project.id)?.currentGeneration, paintGen.kind == .paint else {
-            throw fail("no paint generation was committed")
-        }
-        log(String(format: "paint: committed in %.1fs (PBR %@)",
-                   paintGen.durationSeconds ?? -1, paintGen.isPBR ? "yes" : "no"))
-        if paintModel == .large && !paintGen.isPBR {
-            throw fail("large paint committed without a metallic-roughness map")
-        }
-        await settle()
-        capture("05-painted")
-
-        // 6. Export GLB (same MeshExporter call the export menu makes).
-        guard let projectNow = store.project(project.id),
-              let content = store.currentViewerContent(for: projectNow) else {
-            throw fail("no viewer content to export")
-        }
-        let dest = outDir.appendingPathComponent("modelr-\(modelChoice)-painted.glb")
-        switch content {
-        case .pbrMesh(let mesh, let albedo, let mr, let normal):
-            try MeshExporter.export(meshURL: mesh, texture: albedo, metallicRoughness: mr, normal: normal,
-                                    format: .glb, to: dest)
-        case .texturedMesh(let mesh, let tex):
-            try MeshExporter.export(meshURL: mesh, texture: tex, format: .glb, to: dest)
-        case .mesh, .points:
-            throw fail("viewer content is untextured after paint — expected a textured mesh")
-        }
-        let bytes = (try? dest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard bytes > 8 else { throw fail("exported GLB is empty") }
-        log("export: \(dest.lastPathComponent) (\(bytes) bytes)")
-        capture("06-exported")
+        try await trellisSmoke(runtime: runtime)
     }
 
     /// Reopen the completed fixture and capture the actual app UI after allowing
     /// its asynchronous SceneKit load to finish; no new generation.
     private static func trellisReview(runtime: AppRuntime) async throws {
         guard let id = env["MODELR_SMOKE_PROJECT_ID"].flatMap(UUID.init(uuidString:)),
-              let project = runtime.store.project(id), project.currentGeneration?.paintModel == .trellis else {
+              let project = runtime.store.project(id), project.currentGeneration?.paintModel != nil else {
             throw fail("TRELLIS review fixture missing")
         }
         let store = runtime.store
@@ -342,18 +122,20 @@ enum SmokeRunner {
     /// UV receiver; otherwise generate Shape Multiview first.
     private static func trellisSmoke(runtime: AppRuntime) async throws {
         if runtime.state.phase == .onboarding { runtime.dispatch(.onboardingSkipped) }
-        if !runtime.state.installState(.paintTrellis).isInstalled,
+        let paintModel: PaintModel = env["MODELR_SMOKE_PAINT_ENGINE"] == "smd" ? .smd : .trellis
+        let modelID = paintModel.modelID
+        if !runtime.state.installState(modelID).isInstalled,
            let folder = env["MODELR_SMOKE_TRELLIS_WEIGHTS"] {
-            runtime.importWeights(.paintTrellis, from: URL(fileURLWithPath: folder))
-            try await waitUntil("link weights", 300) {
-                switch runtime.state.installState(.paintTrellis) {
+            runtime.importWeights(modelID, from: URL(fileURLWithPath: folder))
+            try await waitUntil("import weights", 300) {
+                switch runtime.state.installState(modelID) {
                 case .installed, .failed: return true
                 default: return false
                 }
             }
         }
-        guard runtime.state.installState(.paintTrellis).isInstalled else {
-            throw fail("TRELLIS weights missing: \(runtime.state.installState(.paintTrellis))")
+        guard runtime.state.installState(modelID).isInstalled else {
+            throw fail("Paint weights missing: \(runtime.state.installState(modelID))")
         }
         let store = runtime.store
         let id: UUID
@@ -385,9 +167,10 @@ enum SmokeRunner {
             log("Shape Multiview committed")
             capture("shape-done")
         }
-        store.setPaintModel(.trellis, for: id)
+        store.setPaintModel(paintModel, for: id)
         if let seed = env["MODELR_SMOKE_TRELLIS_SEED"].flatMap(UInt64.init) { store.setPaintSeed(seed, for: id) }
         let before = store.project(id)?.currentGeneration?.id
+        log("Paint requested: \(paintModel.label)")
         runtime.requestPaint(id)
         var last = ""
         var stopped = false
@@ -413,12 +196,12 @@ enum SmokeRunner {
             return
         }
         guard let project = store.project(id), let gen = project.currentGeneration,
-              gen.paintModel == .trellis, gen.isPBR,
-              case let .pbrMesh(mesh, base, mr, _)? = store.currentViewerContent(for: project) else {
+              gen.paintModel == paintModel, gen.isPBR,
+              case let .pbrMesh(mesh, base, mr, normal)? = store.currentViewerContent(for: project) else {
             throw fail("TRELLIS PBR output missing")
         }
         let destination = outDir.appendingPathComponent("trellis.glb")
-        try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, format: .glb, to: destination)
+        try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, normal: normal, format: .glb, to: destination)
         log("TRELLIS exported \(gen.triangleCountRaw ?? -1) triangles / seed \(gen.paintSeedRaw ?? 0)")
         capture("trellis-done")
     }

@@ -36,7 +36,7 @@ final class ReducerOnboardingTests: XCTestCase {
         // First (catalog order) claims the slot; the rest queue FIFO.
         XCTAssertEqual(effects.first, .startDownload(.shapeSmall, attempt: 1))
         XCTAssertEqual(s.activeInstall, .shapeSmall)
-        XCTAssertEqual(s.installQueue, [.shapeLarge, .paintSmall, .paintLarge])
+        XCTAssertEqual(s.installQueue, [.shapeLarge, .shapeMultiview])
     }
 
     func testEmptySelectionDoesNotStart() {
@@ -51,15 +51,8 @@ final class ReducerOnboardingTests: XCTestCase {
         reduce(&s, .onboardingAdvanced)
         reduce(&s, .onboardingStartDownload(ModelCatalog.fastStart))
 
-        // shape-small completes…
         reduce(&s, .downloadCompleted(.shapeSmall, attempt: 1))
-        var effects = reduce(&s, .verifyFinished(.shapeSmall, attempt: 1, error: nil))
-        XCTAssertEqual(s.onboarding.step, .downloading)   // paint-small still going
-        XCTAssertTrue(effects.contains(.startDownload(.paintSmall, attempt: 2)))
-
-        // …then paint-small: selection complete → Done + marker persisted.
-        reduce(&s, .downloadCompleted(.paintSmall, attempt: 2))
-        effects = reduce(&s, .verifyFinished(.paintSmall, attempt: 2, error: nil))
+        let effects = reduce(&s, .verifyFinished(.shapeSmall, attempt: 1, error: nil))
         XCTAssertEqual(s.onboarding.step, .done)
         XCTAssertTrue(effects.contains(.persistOnboardingComplete))
         XCTAssertEqual(s.phase, .onboarding)              // Done screen still up
@@ -74,7 +67,6 @@ final class ReducerOnboardingTests: XCTestCase {
             installed: [], resumable: [:], onboardingComplete: false)))
         // Manually mark installed to model "arrived while choosing" (e.g. import).
         s.models[.shapeSmall] = .installed
-        s.models[.paintSmall] = .installed
         reduce(&s, .onboardingAdvanced)
         let effects = reduce(&s, .onboardingStartDownload(ModelCatalog.fastStart))
         XCTAssertEqual(s.onboarding.step, .done)
@@ -104,31 +96,26 @@ final class ReducerOnboardingTests: XCTestCase {
     func testRetryRequeuesOnlyTheUnfinishedModels() {
         var s = onboardingState()
         reduce(&s, .onboardingAdvanced)
-        reduce(&s, .onboardingStartDownload(ModelCatalog.fastStart))
+        reduce(&s, .onboardingStartDownload([.shapeSmall, .shapeLarge]))
         reduce(&s, .downloadCompleted(.shapeSmall, attempt: 1))
-        reduce(&s, .verifyFinished(.shapeSmall, attempt: 1, error: nil))    // small installed
-        reduce(&s, .downloadFailed(.paintSmall, attempt: 2, message: "offline"))
+        reduce(&s, .verifyFinished(.shapeSmall, attempt: 1, error: nil))
+        reduce(&s, .downloadFailed(.shapeLarge, attempt: 2, message: "offline"))
         XCTAssertEqual(s.onboarding.step, .failed("offline"))
-
         let effects = reduce(&s, .onboardingRetried)
         XCTAssertEqual(s.onboarding.step, .downloading)
-        XCTAssertEqual(s.installState(.shapeSmall), .installed)             // untouched
-        XCTAssertTrue(effects.contains(.startDownload(.paintSmall, attempt: 3)))
+        XCTAssertEqual(s.installState(.shapeSmall), .installed)
+        XCTAssertTrue(effects.contains(.startDownload(.shapeLarge, attempt: 3)))
     }
 
     func testUnselectedModelFailureDoesNotTouchTheSheet() {
         var s = onboardingState()
         reduce(&s, .onboardingAdvanced)
-        reduce(&s, .onboardingStartDownload(ModelCatalog.fastStart))        // small pair only
-        reduce(&s, .installRequested(.shapeLarge))          // queued via the model manager
+        reduce(&s, .onboardingStartDownload(ModelCatalog.fastStart))
+        reduce(&s, .installRequested(.shapeLarge))
         reduce(&s, .downloadCompleted(.shapeSmall, attempt: 1))
         reduce(&s, .verifyFinished(.shapeSmall, attempt: 1, error: nil))
-        reduce(&s, .downloadCompleted(.paintSmall, attempt: 2))
-        reduce(&s, .verifyFinished(.paintSmall, attempt: 2, error: nil))
-        XCTAssertEqual(s.onboarding.step, .done)            // selection complete
-
-        // The unselected extra model failing later leaves the sheet Done.
-        reduce(&s, .downloadFailed(.shapeLarge, attempt: 3, message: "offline"))
+        XCTAssertEqual(s.onboarding.step, .done)
+        reduce(&s, .downloadFailed(.shapeLarge, attempt: 2, message: "offline"))
         XCTAssertEqual(s.onboarding.step, .done)
         XCTAssertEqual(s.installState(.shapeLarge), .failed("offline"))
     }

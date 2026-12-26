@@ -49,7 +49,7 @@ enum AppReducer {
             state.onboarding.selection = selection
             state.onboarding.step = .downloading
             for model in orderedModels(selection) {
-                if model != .paintTrellis { effects += enqueueInstall(&state, model) }
+                if !model.isNativePaint { effects += enqueueInstall(&state, model) }
             }
             effects += checkOnboardingComplete(&state)   // everything already installed
 
@@ -265,7 +265,7 @@ enum AppReducer {
         // MARK: - paint job (§4.5)
 
         case .paintRequested(let project, let model):
-            guard !state.shapeState(project).isRunning else { break }
+            guard model.isNativePaint, !state.shapeState(project).isRunning else { break }
             switch state.paintState(project) {
             case .idle, .failed: break
             default: return effects
@@ -275,7 +275,7 @@ enum AppReducer {
                 break
             }
             let token = state.mintToken()
-            state.paint[project] = PaintJob(token: token, state: .preparing, nativeTextureOnly: model == .paintTrellis)
+            state.paint[project] = PaintJob(token: token, state: .preparing, nativeTextureOnly: true)
             effects.append(.stagePaint(project: project, token: token))
 
         case .paintStaged(let project, let token, let error):
@@ -321,7 +321,7 @@ enum AppReducer {
                 state.paint[project] = job
                 effects.append(.discardPaintStaging(project: project, token: token))
                 effects += releaseEngine(&state, key)
-            case .loadingModel, .rendering, .denoising, .decoding, .upscaling, .baking, .inpainting:
+            case .loadingModel, .rendering, .denoising, .decoding, .baking:
                 switch result {
                 case .success:
                     job.state = .committing
@@ -441,6 +441,7 @@ enum AppReducer {
     /// NotInstalled/Failed → Queued (install/retry) and Paused → Downloading|Queued
     /// (resume), then claim the single download slot if it's free.
     private static func enqueueInstall(_ state: inout AppState, _ model: ModelID) -> [AppEffect] {
+        guard !model.isNativePaint else { return [] }
         switch state.installState(model) {
         case .notInstalled, .failed, .paused:
             state.models[model] = .queued
@@ -561,8 +562,7 @@ enum AppReducer {
         return tgt > cur ? target : nil                  // same-ordinal repeats are dropped
     }
 
-    /// §4.5 chain: LoadingModel → Rendering → Denoising → Decoding → Upscaling →
-    /// Baking → Inpainting.
+    /// §4.5 chain: LoadingModel → Rendering → Denoising → Decoding → Baking.
     private static func advancedPaintState(from current: PaintJobState, to stage: PaintStage)
     -> PaintJobState? {
         func ordinal(_ s: PaintJobState) -> Int? {
@@ -571,9 +571,7 @@ enum AppReducer {
             case .rendering: return 1
             case .denoising: return 2
             case .decoding: return 3
-            case .upscaling: return 4
             case .baking: return 5
-            case .inpainting: return 6
             default: return nil
             }
         }
@@ -582,9 +580,7 @@ enum AppReducer {
         case .rendering: target = .rendering
         case .denoising(let step, let total): target = .denoising(step: step, total: total)
         case .decoding: target = .decoding
-        case .upscaling: target = .upscaling
         case .baking: target = .baking
-        case .inpainting: target = .inpainting
         }
         guard let cur = ordinal(current), let tgt = ordinal(target), tgt >= cur else { return nil }
         if case .denoising = current, case .denoising = target { return target }
@@ -619,9 +615,7 @@ enum AppReducer {
         case .rendering: return "Rendering"
         case .denoising: return "Denoising"
         case .decoding: return "Decoding"
-        case .upscaling: return "Upscaling"
         case .baking: return "Baking"
-        case .inpainting: return "Inpainting"
         case .committing: return "Committing"
         case .cancelling: return "Cancelling"
         case .failed: return "Failed"

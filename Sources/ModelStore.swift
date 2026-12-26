@@ -6,7 +6,7 @@ import Foundation
 /// "Import weights folder…" for legacy models; TRELLIS links verified GGUF files.
 ///
 /// Container layout:
-///   <AppSupport>/Modelr/models/{shape-small,shape-large,paint-small,paint-large}/…
+///   <AppSupport>/Modelr/models/{shape-small,shape-large,shape-multiview,paint-trellis,paint-smd}/…
 ///       exactly the HF repo layouts from ModelCatalog
 ///   <file>.partial       in-flight downloads (resumable)
 ///   models/.compat/…     symlink bridges to the vendored pipelines' expected paths
@@ -68,40 +68,9 @@ enum ModelStore {
         return installDir(for: model.modelID).appendingPathComponent(relative)
     }
 
-    /// The weights root handed to the vendored `PaintPipeline`. The pipeline
-    /// hardcodes repo-era subpaths (`hunyuan3d-paint-v2-0/…`, `dinov2-giant/…`)
-    /// that differ from the §2.3 on-disk layout, and Packages/ must not change —
-    /// so we bridge with a per-model directory of symlinks, rebuilt on demand.
+    /// Each engine has a verified slot; common GGUFs are shared by links.
     static func paintWeightsRoot(for model: PaintModel) -> URL? {
-        guard isInstalled(model.modelID) else { return nil }
-        let install = installDir(for: model.modelID)
-        if model == .trellis { return install }
-        let compat = modelsRoot.appendingPathComponent(".compat/\(model.modelID.slug)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: compat, withIntermediateDirectories: true)
-
-        func link(_ name: String, to target: URL) {
-            let at = compat.appendingPathComponent(name)
-            let existing = try? FileManager.default.destinationOfSymbolicLink(atPath: at.path)
-            guard existing != target.path else { return }
-            try? FileManager.default.removeItem(at: at)
-            try? FileManager.default.createSymbolicLink(atPath: at.path,
-                                                        withDestinationPath: target.path)
-        }
-        switch model {
-        case .trellis: return install
-        case .small:
-            // paintRGB loads root/hunyuan3d-paint-v2-0/{unet,vae} + root/realesrgan.
-            link("hunyuan3d-paint-v2-0", to: install)
-            link("realesrgan", to: install.appendingPathComponent("realesrgan"))
-        case .large:
-            // PBR loads root/hunyuan3d-paintpbr-v2-1/unet, the reused v2-0 VAE at
-            // root/hunyuan3d-paint-v2-0/vae, root/dinov2-giant, root/realesrgan.
-            link("hunyuan3d-paintpbr-v2-1", to: install)
-            link("hunyuan3d-paint-v2-0", to: install)
-            link("dinov2-giant", to: install.appendingPathComponent("dinov2"))
-            link("realesrgan", to: install.appendingPathComponent("realesrgan"))
-        }
-        return compat
+        isInstalled(model.modelID) ? installDir(for: model.modelID) : nil
     }
 
     // MARK: - legacy migration (§2.3)
@@ -111,7 +80,6 @@ enum ModelStore {
 
     static var legacyLayoutExists: Bool {
         FileManager.default.fileExists(atPath: legacyShapeDir.path)
-            || FileManager.default.fileExists(atPath: legacyPaintDir.path)
     }
 
     /// Move size-matching legacy files into the new slots, delete the rest, and
@@ -119,7 +87,7 @@ enum ModelStore {
     static func performLegacyMigration() {
         let fm = FileManager.default
         var files: [(path: String, bytes: Int64)] = []
-        for root in [legacyShapeDir, legacyPaintDir] where fm.fileExists(atPath: root.path) {
+        for root in [legacyShapeDir] where fm.fileExists(atPath: root.path) {
             guard let e = fm.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { continue }
             for case let url as URL in e {
                 let v = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -144,6 +112,5 @@ enum ModelStore {
             try? fm.removeItem(at: modelsRoot.appendingPathComponent(deletion))
         }
         try? fm.removeItem(at: legacyShapeDir)
-        try? fm.removeItem(at: legacyPaintDir)
     }
 }

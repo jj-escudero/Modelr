@@ -52,40 +52,17 @@ enum ShapeModel: String, CaseIterable, Identifiable {
     }
 }
 
-/// The paint checkpoint (§2): Small = 2.0 RGB color texture, Large = 2.1 PBR
-/// (albedo + metallic-roughness).
+/// The two supported texture-only engines. Older raw values select the original
+/// quality engine for future runs; historical generation metadata stays intact.
 enum PaintModel: String, CaseIterable, Identifiable {
-    case small, large, trellis
+    case trellis, smd
 
     var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .small: return "Color"
-        case .large: return "PBR"
-        case .trellis: return "TRELLIS.2"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .small: return "RGB texture · 2048 atlas"
-        case .large: return "Albedo + metal-rough · 4096 atlas"
-        case .trellis: return "Experimental · PBR · 2048 atlas"
-        }
-    }
-
-    var modelID: ModelID {
-        switch self {
-        case .small: return .paintSmall
-        case .large: return .paintLarge
-        case .trellis: return .paintTrellis
-        }
-    }
-
-    init(legacyRaw: String?) {
-        self = legacyRaw.flatMap(PaintModel.init(rawValue:)) ?? .small
-    }
+    var label: String { self == .trellis ? "TRELLIS.2" : "SMD-TRELLIS.2" }
+    var detail: String { self == .trellis ? "Quality · 12 steps" : "Fast · 4 distilled steps" }
+    var steps: Int { self == .trellis ? 12 : 4 }
+    var modelID: ModelID { self == .trellis ? .paintTrellis : .paintSMD }
+    init(legacyRaw: String?) { self = legacyRaw.flatMap(Self.init(rawValue:)) ?? .trellis }
 }
 
 /// Weight quantization of the DiT + DINO block linears (VAE always stays fp16).
@@ -181,77 +158,13 @@ struct RunSettings {
     let triangleLimit: Int?
 }
 
-/// Normal-mode paint quality ladder (one slider): bundles render res, diffusion
-/// steps, texture size, and super-resolution.
-enum PaintQuality: String, CaseIterable, Identifiable {
-    case fast, balanced, high, max
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .fast:     return "Fast"
-        case .balanced: return "Balanced"
-        case .high:     return "High"
-        case .max:      return "Max"
-        }
-    }
-    var res: Int {
-        switch self {
-        case .fast: return 384
-        default:    return 512
-        }
-    }
-    var steps: Int {
-        switch self {
-        case .fast: return 8
-        case .balanced: return 10
-        case .high: return 15
-        case .max: return 20
-        }
-    }
-    var tex: Int {
-        switch self {
-        case .fast: return 1024
-        case .balanced, .high: return 2048
-        case .max: return 4096
-        }
-    }
-    var superres: Bool {
-        switch self {
-        case .fast, .balanced: return false
-        case .high, .max: return true
-        }
-    }
-    /// Mesh-detail budget: the painted mesh is decimated to this many faces before
-    /// UV-unwrap. The GPU rasterizer is cheap; xatlas (CPU) is the cost that scales.
-    var faces: Int {
-        switch self {
-        case .fast:     return 40_000
-        case .balanced: return 120_000
-        case .high:     return 250_000
-        case .max:      return 400_000
-        }
-    }
-    var detail: String { "\(res)px · \(steps) steps · \(faces / 1000)k tris\(superres ? " · 4× SR" : "")" }
-
-    static let ordered: [PaintQuality] = [.fast, .balanced, .high, .max]
-    static let texStops = [1024, 2048, 4096]
-    static let faceStops = [40_000, 80_000, 120_000, 200_000, 250_000, 400_000]
-}
-
+/// Immutable Paint contract, independent of obsolete legacy quality settings.
 struct PaintSettings {
     let model: PaintModel
-    let res: Int
-    let steps: Int
-    let tex: Int
-    let superres: Bool
-    let faces: Int
-    /// nil = a fresh random seed per run (the resolved value is recorded on the
-    /// paint Generation). Passed through to the pipeline's seeded initial noise.
     let seed: UInt64?
-    var repairOcclusions: Bool = true
-    var diffusionReferences: Bool = false
+    var res: Int { 1024 }
+    var steps: Int { model.steps }
+    var tex: Int { 2048 }
 }
 
 /// Whether a saved version is an untextured shape or a textured paint result.
@@ -281,16 +194,7 @@ struct Project: Identifiable, Codable, Hashable {
     var triangleLimitRaw: Int?
     var autoPaintRaw: Bool?
     var paintModelRaw: String?
-    var paintAdvancedRaw: Bool?
-    var paintQualityRaw: String?
-    var paintStepsRaw: Int?
-    var paintResRaw: Int?
-    var paintTexRaw: Int?
-    var paintSuperresRaw: Bool?
-    var paintFacesRaw: Int?
     var paintSeedRaw: UInt64?
-    var paintRepairOcclusionsRaw: Bool?
-    var paintDiffusionReferencesRaw: Bool?
     var importedMeshNameRaw: String?
     var preserveImportedUVRaw: Bool?
 
@@ -389,34 +293,6 @@ struct Project: Identifiable, Codable, Hashable {
 
     // MARK: paint config
 
-    var paintAdvanced: Bool {
-        get { paintAdvancedRaw ?? false }
-        set { paintAdvancedRaw = newValue }
-    }
-    var paintQuality: PaintQuality {
-        get { paintQualityRaw.flatMap(PaintQuality.init(rawValue:)) ?? .fast }
-        set { paintQualityRaw = newValue.rawValue }
-    }
-    var paintSteps: Int {
-        get { paintStepsRaw ?? 10 }
-        set { paintStepsRaw = newValue }
-    }
-    var paintRes: Int {
-        get { paintResRaw ?? 512 }
-        set { paintResRaw = newValue }
-    }
-    var paintTex: Int {
-        get { paintTexRaw ?? 2048 }
-        set { paintTexRaw = newValue }
-    }
-    var paintSuperres: Bool {
-        get { paintSuperresRaw ?? false }
-        set { paintSuperresRaw = newValue }
-    }
-    var paintFaces: Int {
-        get { paintFacesRaw ?? 120_000 }
-        set { paintFacesRaw = newValue }
-    }
     /// nil = a fresh random seed per paint run (the resolved value is recorded).
     var paintSeed: UInt64? {
         get { paintSeedRaw }
@@ -424,24 +300,9 @@ struct Project: Identifiable, Codable, Hashable {
     }
 
     var resolvedPaintSettings: PaintSettings {
-        if paintModel == .trellis {
-            return PaintSettings(model: .trellis, res: 1024, steps: 12, tex: 2048,
-                                 superres: false, faces: Int.max, seed: paintSeed,
-                                 repairOcclusions: false, diffusionReferences: true)
-        }
-        if paintAdvanced {
-            return PaintSettings(model: paintModel, res: paintRes, steps: paintSteps,
-                                 tex: paintTex, superres: paintSuperres, faces: paintFaces,
-                                 seed: paintSeed,
-                                 repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
-                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
-        }
-        let q = paintQuality
-        return PaintSettings(model: paintModel, res: q.res, steps: q.steps, tex: q.tex,
-                             superres: q.superres, faces: q.faces, seed: nil,
-                                 repairOcclusions: paintModel == .large && paintRepairOcclusionsRaw != false,
-                                 diffusionReferences: paintModel == .large && paintDiffusionReferencesRaw == true)
+        PaintSettings(model: paintModel, seed: paintSeed)
     }
+
 }
 
 /// One saved model output, with the settings + input that produced it. Immutable.
@@ -493,7 +354,11 @@ struct Generation: Identifiable, Codable, Hashable {
     /// albedo. Drives physically-based viewer lighting, the two-texture GLB export,
     /// and the history "PBR" badge.
     var isPBR: Bool { kind == .paint && paintedMRFileName != nil }
-    var paintModel: PaintModel { PaintModel(legacyRaw: paintModelRaw) }
+    var paintModel: PaintModel? { paintModelRaw.flatMap(PaintModel.init(rawValue:)) }
+    var paintModelLabel: String {
+        if let paintModel { return paintModel.label }
+        return paintModelRaw == "large" ? "PBR (legacy)" : "Color (legacy)"
+    }
 
     var shapeModel: ShapeModel { ShapeModel(legacyRaw: modelRaw) }
     var quantization: Quantization { Quantization(rawValue: quantRaw) ?? .full }

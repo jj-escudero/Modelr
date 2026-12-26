@@ -23,10 +23,58 @@ Total 4,851,255,680 bytes, no quantized Q4/Q8 weights; only four required, no SS
 
 ## Separate Shape model
 
-Unchanged existing Shape Multiview pipeline (Hy3DMLX vendored Swift/MLX; Modelr base revision 81822fa4ee40ed9cceb6412a855b624ad024ee3f), checkpoint `tencent/Hunyuan3D-2mv` pinned `0876605`, config + FP16 safetensors verified by original ModelCatalog (4,928,151,562 bytes for weights, SHA256 d36f5881bcdc56726b73e517cd444c13c60732431622da7268145355c8d38e9c). Hunyuan3D weights are subject to Tencent's Hunyuan3D community/model license, separate from either runtime and DINOv3. No new Shape dependencies or weights. Original Color/PBR checkpoints and their licenses unchanged.
+Unchanged existing Shape Multiview pipeline (Hy3DMLX vendored Swift/MLX; Modelr base revision 81822fa4ee40ed9cceb6412a855b624ad024ee3f), checkpoint `tencent/Hunyuan3D-2mv` pinned `0876605`, config + FP16 safetensors verified by original ModelCatalog (4,928,151,562 bytes for weights, SHA256 d36f5881bcdc56726b73e517cd444c13c60732431622da7268145355c8d38e9c). Hunyuan3D weights are subject to Tencent's Hunyuan3D community/model license, separate from either runtime and DINOv3. No new Shape dependencies or weights. Legacy Color/PBR checkpoints and their licenses remain untouched on disk; their generation routes are retired and saved textures remain usable.
 
 ## Method and limitations
 
 Input glTF +Y up, +Z front maps to latent +Z up, -Y front. Numeric directions: front 0°, Modelr left 90° (+X), back 180°, right 270° (-X); top 0°/+90°, bottom 0°/-90°. No synthetic captures, flips or per-object tweaks. Four cardinal guides required; both vertical guides are used if available. The retained preprocessing runs per-image, DINO global embeddings, shape-guided sparse visibility (90% incidence + BVH unoccluded, 10% radial; radial fallback). 12 steps at texture field 1024, 2048 atlas. This is a soft geometry prior, not a calibrated image reconstruction; physical roughness/metallic truth is not guaranteed. Transparent references recommended. Texture-only field dump is before any remesh; the preset baker checks exact triangle-corner correspondence then bakes UVs, failing on collapsed UV with positive 3D area, ignoring only zero-area physical/UV faces for raster iteration. No output geometry from TRELLIS. New Shape has no UVs: xatlas creates them once and duplicates seam vertices only; existing receiver is byte-preserved. New atlas indices necessarily differ from unwrapped Shape indices, with unchanged ordered source triangle corners and normals. Manual normal map is optional, not generated.
 
 On 32 GiB M5, the approved earlier 6-view 1024 moto inference was ~23 min / ~5.35 GB process RSS (not VRAM); other assets vary. Progress reflects completed actual flow steps. No promise of speed or physical accuracy beyond local test. This build is for local validation only.
+
+
+## STEP5B — SMD-TRELLIS.2 texture student
+
+Separate signed `texture-field-smd` uses the pinned native source above, plus
+`smd-texture.patch` derived from the validated STEP5 patch. Only the guard accepts
+four **or** six authentic views (one compiled target). The original
+`texture-field` is built/staged before applying this patch and is unchanged
+in the validation build; the baker and five GGML libraries are common. The
+app sanitizes developer TRELLIS/GGML/DYLD overrides and sets the student flag
+only for the explicit SMD selection. The C++ worker rejects mismatched sampler
+and checkpoint metadata. No changes to Shape.
+
+- SMD model: [zjwfufu/SMD-TRELLIS.2](https://huggingface.co/zjwfufu/SMD-TRELLIS.2/tree/b56718082a05d18df01dc34c2b6e88189c5d5c74), revision
+  `b56718082a05d18df01dc34c2b6e88189c5d5c74`, model adapter MIT subject to
+  underlying model MIT; standalone code Apache-2.0 (`LICENSE-smd-code`).
+  Training source `zjwfufu/SMD` revision `685a4f1d595271cb4f9d3b8d2ebf71768b02b7ad`.
+  Texture LoRA SHA256 `3eade256f2866a5b8c736a6d012b84479f929b0b90c540861bb4849fabd2ff9a`;
+  original Microsoft BF16 texture base SHA256
+  `580401269059a339b8318ab9ced459a13ba63391721c83a6c383198c29e77686`.
+  212 rank-128 LoRA pairs, scale 1, no tensor replacements in the release;
+  merged F32 then RNE BF16, 1D tensors F32. Separate GGUF `tex_flow_1024.gguf`
+  2,586,735,264 bytes, SHA256
+  `54d941ce0fa585b493973e0137878ad3d0cef742a78b34a56832ffb34ef544c3`.
+- Exact sampler config preserved in `smd/sampling.json` and `smd/adapter_config.json`:
+  Euler student, BF16 input/velocity/update, CFG off, shift 3,
+  grid [1, .9, .75, .5, 0], final step scale 1, sigma_min 1e-5.
+  24 or 16 evaluations for six or four real views. Same visibility blend,
+  shape encoding, DINO and decoder; not Turbo, no Shape adapter.
+- Install via Models → Paint · SMD-TRELLIS.2, selecting the verified merged
+  GGUF folder. The three auxiliary GGUFs have exactly the hashes above. If
+  TRELLIS.2 is installed, reuse its verified common sources. The student flow
+  is APFS copy-on-write cloned into `paint-smd` (standard copy only if
+  clonefile unavailable); not a hardcoded dependency on the STEP5 workspace.
+  Shared files are links to resolved original sources, except if locally
+  owned by the base slot then clone/copy to avoid breaking on base removal.
+  Removing SMD never removes original weights. Install verifies size and SHA
+  prior to publishing; startup detects missing/changed-size files.
+- Models are local-only; no download or distribution of merged weights, no
+  CUDA, no Python experiment runner required by the app. STEP5 provenance,
+  detailed merge audit and original approved results are kept in the user's
+  separate experiment directory. SMD is a different model, not a guarantee of
+  pixel equality to 12 steps; the five STEP5 candidates were visually approved.
+
+Runtime reproduction: `scripts/build_trellis_runtime.sh` builds the quality
+worker and tests first, stages it, then applies SMD patch and runs
+`smd-test-sampler`. Both app modes keep the STEP4 low-activity Paint focus
+while the native worker owns the GPU, real step progress and cancel/reap.

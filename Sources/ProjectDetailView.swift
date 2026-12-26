@@ -182,7 +182,7 @@ struct ProjectDetailView: View {
         .animation(.snappy(duration: 0.2), value: project.removeBackground)
     }
 
-    /// The paint process: the streaming 6-view grid while generating, then the
+    /// The paint process: native progress while generating, then the
     /// interactive textured mesh once baked.
     private var paintPane: some View {
         ZStack {
@@ -196,10 +196,6 @@ struct ProjectDetailView: View {
                         Text("TRELLIS.2 · Local Metal").font(.caption.weight(.medium))
                         Text("Texture field → fixed UV atlas").font(.caption2).foregroundStyle(.secondary)
                     }
-                } else if let grid = runtime.paintViewPreviews[project.id] {
-                    StreamImage(url: grid)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(16)
                 } else {
                     PointCloud().frame(width: 130, height: 130)
                 }
@@ -421,9 +417,8 @@ struct ProjectDetailView: View {
 
     /// Paint config summary for the toolbar (model + chosen texture quality).
     private var paintLabel: String {
-        if project.paintModel == .trellis { return "TRELLIS.2 · 1024 / 2048" }
-        let quality = project.paintAdvanced ? "Custom" : project.paintQuality.label
-        return "\(project.paintModel.label) · \(quality)"
+        "\(project.paintModel.label) · \(project.paintModel.steps) steps"
+
     }
 
     private var paintPink: Color { Color(red: 0.90, green: 0.25, blue: 0.85) }
@@ -785,25 +780,5 @@ private struct FailurePill: View {
         if let seed { lines.append("Seed: \(seed)") }
         lines.append("Message: \(message)")
         return lines.joined(separator: "\n")
-    }
-}
-
-/// Loads an image from a (changing) URL, decoding only when the path changes — used
-/// for the streaming paint view-grid so frequent status re-renders don't re-decode.
-private struct StreamImage: View {
-    let url: URL
-    @State private var image: NSImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(nsImage: image).resizable().scaledToFit()
-            } else {
-                ProgressView()
-            }
-        }
-        .task(id: url.path) {
-            image = (try? Data(contentsOf: url)).flatMap(NSImage.init(data:))
-        }
     }
 }

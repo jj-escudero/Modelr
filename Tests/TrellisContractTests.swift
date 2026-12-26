@@ -28,10 +28,21 @@ final class TrellisContractTests: XCTestCase {
         XCTAssertFalse(TrellisContract.sameSurface(source, mesh(source.verts, [0,1,2])))
     }
 
+    func testOnlyTwoNativePaintEnginesAreSelectable() {
+        XCTAssertEqual(PaintModel.allCases.map(\.modelID), [.paintTrellis, .paintSMD])
+        XCTAssertEqual(ModelCatalog.all.filter { $0.id.kind == .paint }.map(\.id), [.paintTrellis, .paintSMD])
+        let base = ModelCatalog.model(.paintTrellis).files
+        let fast = ModelCatalog.model(.paintSMD).files
+        XCTAssertEqual(base.dropLast(), fast.dropLast())
+        XCTAssertNotEqual(base.last, fast.last)
+        var state = AppState.ready()
+    }
+
     func testNativeProgress() {
         let p = TrellisContract.progress("      [flow] [###.................]  2/12 204.9s ~1025s left")
         XCTAssertEqual(p?.0, 2)
         XCTAssertEqual(p?.1, 12)
         XCTAssertNil(TrellisContract.progress("[flow] 12 steps, 72 forwards"))
+        XCTAssertEqual(TrellisContract.progress("[flow] [#####...............]  1/4 55s")?.1, 4)
     }
 }

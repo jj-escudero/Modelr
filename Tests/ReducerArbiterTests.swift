@@ -67,7 +67,7 @@ final class ReducerArbiterTests: XCTestCase {
         XCTAssertEqual(s.engine.owner, .held(aKey))
 
         // Paint B queues behind A — no second grant while A holds the engine.
-        _ = AppReducer.reduce(&s, .paintRequested(project: b, model: .paintSmall))
+        _ = AppReducer.reduce(&s, .paintRequested(project: b, model: .paintSMD))
         let bTok = s.paint[b]!.token
         let bKey = JobKey(kind: .paint, project: b, token: bTok)
         _ = AppReducer.reduce(&s, .paintStaged(project: b, token: bTok, error: nil))
@@ -100,7 +100,7 @@ final class ReducerArbiterTests: XCTestCase {
                 _ = AppReducer.reduce(&s, .shapeStaged(project: project, token: t, error: nil))
                 keys.append(JobKey(kind: .shape, project: project, token: t))
             } else {
-                _ = AppReducer.reduce(&s, .paintRequested(project: project, model: .paintSmall))
+                _ = AppReducer.reduce(&s, .paintRequested(project: project, model: .paintSMD))
                 let t = s.paint[project]!.token
                 _ = AppReducer.reduce(&s, .paintStaged(project: project, token: t, error: nil))
                 _ = AppReducer.reduce(&s, .paintUnwrapFinished(project: project, token: t, error: nil))

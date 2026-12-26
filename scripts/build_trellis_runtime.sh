@@ -25,7 +25,8 @@ fi
 [[ $(git -C "$SRC" rev-parse HEAD) == "$REV" ]]
 [[ $(git -C "$SRC/thirdparty/ggml" rev-parse HEAD) == "$GGML" ]]
 # Idempotent: the source belongs to this build, not the user checkout.
-git -C "$SRC" restore CMakeLists.txt src/trellis_cli.cpp src/trellis_args.cpp
+git -C "$SRC" restore CMakeLists.txt src/trellis_cli.cpp src/trellis_args.cpp include/flow_runner.h src/flow_runner.cpp
+rm -f "$SRC/include/smd_sampler.h" "$SRC/src/test_smd_sampler.cpp" "$SRC/src/test_smd_metal.cpp"
 git -C "$SRC" apply "$PATCHES/texture-only-multiview.patch"
 cp "$PATCHES/visibility_weights.h" "$SRC/src/"
 cp "$PATCHES/"{bake_driver,preset_audit,test_visibility,test_multiview}.cpp "$SRC/src/"
@@ -49,6 +50,13 @@ STAGE="$ROOT/runtime/trellis-stage"
 mkdir -p "$STAGE"
 cp "$BUILD/trellis-cli" "$STAGE/texture-field"
 cp "$BUILD/modelr-preset-baker" "$STAGE/preset-baker"
+# Freeze the original quality worker and common libraries before the SMD build.
+# The additional patch affects only the second executable, not the first.
+git -C "$SRC" apply "$PATCHES/smd-texture.patch"
+cmake -S "$SRC" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DTRELLIS_WEBP=OFF
+cmake --build "$BUILD" --config Release --target trellis-cli smd-test-sampler -j "${TRELLIS_BUILD_JOBS:-4}"
+"$BUILD/smd-test-sampler"
+cp "$BUILD/trellis-cli" "$STAGE/texture-field-smd"
 for name in ggml ggml-base ggml-cpu ggml-metal ggml-blas; do
     cp -L "$BUILD/lib$name.0.dylib" "$STAGE/lib$name.0.dylib"
 done
@@ -64,3 +72,4 @@ cp "$STAGE/"* "$DEST/"
 mkdir -p "$DEST/licenses"
 cp "$PATCHES"/LICENSE-* "$DEST/licenses/"
 "$DEST/texture-field" --help >/dev/null 2>&1
+"$DEST/texture-field-smd" --help >/dev/null 2>&1

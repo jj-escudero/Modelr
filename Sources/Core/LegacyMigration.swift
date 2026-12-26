@@ -34,19 +34,6 @@ enum LegacyMigration {
         if let model = shapeMap[legacyPath] {
             return (model, "model.fp16.safetensors")
         }
-        // Paint v2-0 (small): models/paint/hunyuan3d-paint-v2-0/{unet,vae}/…
-        let paintPrefix = "paint/hunyuan3d-paint-v2-0/"
-        if legacyPath.hasPrefix(paintPrefix) {
-            let rel = String(legacyPath.dropFirst(paintPrefix.count))   // unet/…, vae/…
-            if ModelCatalog.model(.paintSmall).files.contains(where: { $0.path == rel }) {
-                return (.paintSmall, rel)
-            }
-            return nil
-        }
-        // Paint RealESRGAN: models/paint/realesrgan/rrdbnet_mlx.safetensors
-        if legacyPath == "paint/realesrgan/rrdbnet_mlx.safetensors" {
-            return (.paintSmall, "realesrgan/rrdbnet_mlx.safetensors")
-        }
         return nil
     }
 

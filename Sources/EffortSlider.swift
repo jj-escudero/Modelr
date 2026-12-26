@@ -101,7 +101,7 @@ struct ModelSettingsPopover: View {
                 set: { store.setAutoPaint($0, for: projectID) }))
                 .toggleStyle(.switch)
             if p.autoPaint {
-                Text(p.paintModel == .trellis ? "Uses TRELLIS.2 with four or six authentic orthographic references." : "Uses \(p.paintModel.label) and the configured Paint quality with the front reference.")
+                Text("Uses \(p.paintModel.label) with four or six authentic orthographic references.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

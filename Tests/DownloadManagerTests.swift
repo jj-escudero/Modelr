@@ -104,6 +104,31 @@ final class DownloadManagerTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), bytes)
     }
 
+    func testSMDReusesAuxiliarySourceAndOwnsStudentFile() throws {
+        let common = payload(4096, seed: 70), student = payload(8192, seed: 71)
+        let cat = catalog(files: [("dinov3.gguf", common), ("tex_flow_1024.gguf", student)])
+        let manager = makeManager(cat)
+        let folder = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let baseDir = manager.installDir(for: .paintTrellis)
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        let aux = folder.appendingPathComponent("shared.gguf")
+        try common.write(to: aux)
+        try FileManager.default.createSymbolicLink(at: baseDir.appendingPathComponent("dinov3.gguf"), withDestinationURL: aux)
+        let flow = folder.appendingPathComponent("tex_flow_1024.gguf")
+        try student.write(to: flow)
+        manager.importWeights(for: .paintSMD, from: folder)
+        XCTAssertTrue(sink.wait { $0.contains(.importWeightsFinished(.paintSMD, error: nil)) })
+        let slot = manager.installDir(for: .paintSMD)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: slot.appendingPathComponent("dinov3.gguf").path), aux.path)
+        XCTAssertEqual(try Data(contentsOf: slot.appendingPathComponent("tex_flow_1024.gguf")), student)
+        try FileManager.default.removeItem(at: flow)
+        manager.removeFiles(for: .paintTrellis)
+        XCTAssertTrue(manager.isInstalledOnDisk(.paintSMD))
+        manager.removeFiles(for: .paintSMD)
+        XCTAssertEqual(try Data(contentsOf: aux), common)
+    }
+
     // MARK: full download + verify
 
     func testSequentialDownloadThenVerifyInstalls() throws {

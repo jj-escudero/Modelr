@@ -10,7 +10,7 @@ run: build
 
 # Regenerate the Xcode project from project.yml
 trellis-runtime:
-	@test -x runtime/trellis/texture-field && test -x runtime/trellis/preset-baker || scripts/build_trellis_runtime.sh
+	@test -x runtime/trellis/texture-field && test -x runtime/trellis/preset-baker && test -x runtime/trellis/texture-field-smd || scripts/build_trellis_runtime.sh
 
 gen: trellis-runtime
 	xcodegen generate
@@ -36,7 +36,7 @@ test: gen
 
 # Headless self-drive: onboarding -> import -> generate -> paint -> export -> screenshots
 smoke: build
-	MODELR_UI_SMOKE=1 MODELR_SMOKE_MODEL=small \
+	MODELR_UI_SMOKE=1 MODELR_SMOKE_TRELLIS=1 \
 	MODELR_SMOKE_OUT=$(CURDIR)/docs/e2e/smoke-make \
 	"$(DERIVED)/Build/Products/Debug/Modelr Multiview.app/Contents/MacOS/Modelr Multiview"
 

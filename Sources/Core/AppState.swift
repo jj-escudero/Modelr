@@ -123,9 +123,7 @@ enum PaintJobState: Equatable {
     case rendering
     case denoising(step: Int, total: Int)
     case decoding
-    case upscaling
     case baking
-    case inpainting
     case committing
     case cancelling
     case failed(stage: String, message: String)
@@ -150,9 +148,7 @@ enum PaintStage: Equatable {
     case rendering
     case denoising(step: Int, total: Int)
     case decoding
-    case upscaling
     case baking
-    case inpainting
 }
 
 // MARK: - §4.6 Engine arbiter
