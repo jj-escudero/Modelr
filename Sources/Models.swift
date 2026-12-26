@@ -230,7 +230,10 @@ struct Project: Identifiable, Codable, Hashable {
 
     /// Migration-aware (old four-value raws map onto Small/Large).
     var shapeModel: ShapeModel {
-        get { ShapeModel(legacyRaw: modelRaw) }
+        get {
+            let model = ShapeModel(legacyRaw: modelRaw)
+            return model == .small ? .multiview : model
+        }
         set { modelRaw = newValue.rawValue }
     }
 

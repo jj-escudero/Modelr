@@ -97,10 +97,15 @@ struct ModelSettingsPopover: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Toggle("Generate texture automatically", isOn: Binding(
-                get: { project?.autoPaint ?? false },
+                get: { (project?.autoPaint ?? false) && p.shapeModel == .multiview && ["left", "back", "right"].allSatisfy { store.multiviewURL($0, for: p) != nil } },
                 set: { store.setAutoPaint($0, for: projectID) }))
                 .toggleStyle(.switch)
-            if p.autoPaint {
+                .disabled(p.shapeModel != .multiview || !["left", "back", "right"].allSatisfy { store.multiviewURL($0, for: p) != nil })
+            if p.shapeModel != .multiview || !["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: p) != nil }) {
+                Text("Auto Paint requires Multiview and front, left, back and right.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if p.autoPaint && p.shapeModel == .multiview && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: p) != nil }) {
                 Text("Uses \(p.paintModel.label) with four or six authentic orthographic references.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -118,7 +123,7 @@ struct ModelSettingsPopover: View {
                 Text(p.shapeModel.detail).font(.caption).foregroundStyle(.tertiary)
             }
             Picker("", selection: modelBinding) {
-                ForEach(ShapeModel.allCases) { m in
+                ForEach([ShapeModel.multiview, .large]) { m in
                     Text(m.label).tag(m)
                 }
             }

@@ -71,6 +71,11 @@ enum SmokeRunner {
         }
         log("boot: phase=\(runtime.state.phase)")
 
+        if env["MODELR_STEP5D_SHAPE_ONLY"] == "1" {
+            try await shapeSingleReference(runtime: runtime)
+            return
+        }
+
         if let slug = env["MODELR_SMOKE_DOWNLOAD"], !slug.isEmpty {
             try await runDownloadMode(runtime: runtime, slug: slug)
             return
@@ -87,6 +92,42 @@ enum SmokeRunner {
         }
 
         try await trellisSmoke(runtime: runtime)
+    }
+
+    /// STEP5D: real Shape engine and exporter, isolated project, one authentic input.
+    private static func shapeSingleReference(runtime: AppRuntime) async throws {
+        if runtime.state.phase == .onboarding { runtime.dispatch(.onboardingSkipped) }
+        guard runtime.state.installState(.shapeMultiview).isInstalled,
+              let source = env["MODELR_SMOKE_IMAGE"] else { throw fail("Multiview weights or reference missing") }
+        let store = runtime.store
+        let p = store.newProject()
+        store.rename(p.id, to: "STEP5D single reference")
+        store.setShapeModel(.multiview, for: p.id)
+        store.setImage(fromURL: URL(fileURLWithPath: source), for: p.id)
+        store.setTriangleLimit(4000, for: p.id)
+        store.setAdvancedMode(true, for: p.id)
+        store.setSteps(20, for: p.id)
+        store.setSeed(20261226, for: p.id)
+        log("Shape requested")
+        runtime.requestGenerate(p.id)
+        var previous = ""
+        try await waitUntil("real Multiview Shape", 3600) {
+            let state = runtime.state.shapeState(p.id)
+            let current = String(describing: state)
+            if current != previous { log("Shape: " + current); previous = current }
+            if case .failed(let stage, let message) = state { lastFailure = "\(stage): \(message)"; return true }
+            return state == .idle && store.project(p.id)?.currentGeneration?.kind == .shape
+        }
+        if let lastFailure { throw fail(lastFailure) }
+        guard let project = store.project(p.id), let gen = project.currentGeneration,
+              gen.shapeModel == .multiview,
+              let mesh = store.meshURL(for: project), let faces = gen.triangleCountRaw,
+              faces <= 4000, gen.multiViewImagesRaw?.isEmpty != false else {
+            throw fail("Multiview output or triangle limit invalid")
+        }
+        try MeshExporter.export(meshURL: mesh, texture: nil, format: .glb, to: outDir.appendingPathComponent("shape.glb"))
+        log("Shape exported \(faces) triangles; original \(gen.originalTriangleCountRaw ?? -1); generation \(gen.durationSeconds ?? -1)s")
+        capture("shape-done")
     }
 
     /// Reopen the completed fixture and capture the actual app UI after allowing

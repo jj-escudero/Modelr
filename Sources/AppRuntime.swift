@@ -122,7 +122,7 @@ final class AppRuntime {
 
     func requestGenerate(_ id: Project.ID) {
         guard let project = store.project(id), !project.isImportedMesh, !state.paintState(id).isRunning else { return }
-        if project.autoPaint && !state.installState(project.resolvedPaintSettings.model.modelID).isInstalled {
+        if project.autoPaint && project.shapeModel == .multiview && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) && !state.installState(project.resolvedPaintSettings.model.modelID).isInstalled {
             showModelManager()
             return
         }
@@ -325,7 +325,7 @@ final class AppRuntime {
         var originalTriangleCount: Int?
         run = shapeEngine.generate(
             imageURL: staged.input,
-            extraViews: staged.extraViews,
+            extraViews: staged.extraViews, multiview: staged.settings.model == .multiview,
             output: staged.mesh,
             weightsURL: weights,
             quantize: staged.settings.quant.flag,

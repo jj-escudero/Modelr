@@ -110,7 +110,9 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 8, height: 8).fill(); image.unlockFocus()
         store.setImage(image, for: p.id)
         store.setShapeModel(.multiview, for: p.id)
-        XCTAssertThrowsError(try store.stageShapeRun(for: p.id))
+        let frontOnly = try store.stageShapeRun(for: p.id)
+        XCTAssertTrue(frontOnly.extraViews.isEmpty)
+        store.discardShapeRun(frontOnly)
         for view in ["left", "back", "right"] { store.setMultiviewImage(image, view: view, for: p.id) }
         let staged = try store.stageShapeRun(for: p.id)
         XCTAssertEqual(Set(staged.extraViews.keys), Set(["left", "back", "right"]))
@@ -128,4 +130,28 @@ final class ProjectStoreMultiviewTests: XCTestCase {
         reloaded.deleteGeneration(generation.id, for: p.id)
         XCTAssertTrue(staged.extraViews.values.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
+    func testEverySubsetOfAuthenticSideReferences() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ProjectStore(rootDir: root)
+        let p = store.newProject()
+        let image = NSImage(size: NSSize(width: 8, height: 8))
+        image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 8, height: 8).fill(); image.unlockFocus()
+        store.setShapeModel(.multiview, for: p.id)
+        store.setImage(image, for: p.id)
+        store.setAutoPaint(true, for: p.id)
+        let keys = ["left", "back", "right"]
+        for mask in 0..<8 {
+            for (i,key) in keys.enumerated() {
+                if mask & (1 << i) != 0 { store.setMultiviewImage(image, view: key, for: p.id) }
+                else { store.clearMultiviewImage(key, for: p.id) }
+            }
+            let run = try store.stageShapeRun(for: p.id)
+            XCTAssertEqual(Set(run.extraViews.keys), Set(keys.enumerated().filter { mask & (1 << $0.offset) != 0 }.map { $0.element }))
+            XCTAssertEqual(run.autoPaintSettings != nil, mask == 7)
+            store.discardShapeRun(run)
+        }
+    }
+
 }

@@ -593,8 +593,7 @@ final class ProjectStore {
         var sourceViews: [String: URL] = [:]
         if settings.model == .multiview {
             for view in Self.requiredSideViews {
-                guard let url = multiviewURL(view, for: project) else { throw StagingError.missingViews }
-                sourceViews[view] = url
+                if let url = multiviewURL(view, for: project) { sourceViews[view] = url }
             }
             // Optional views are versioned for Paint only; ShapeEngine still consumes four cameras.
             for view in Self.optionalPaintViews {
@@ -645,7 +644,7 @@ final class ProjectStore {
         clearStreamFiles(for: id)
         return StagedShapeRun(project: id, genID: genID, mesh: output, input: genInput,
                               extraViews: extraViews, source: genSource, mask: genMask, settings: settings,
-                              autoPaintSettings: project.autoPaint ? project.resolvedPaintSettings : nil,
+                              autoPaintSettings: project.autoPaint && Self.requiredSideViews.allSatisfy({ sourceViews[$0] != nil }) ? project.resolvedPaintSettings : nil,
                               seed: settings.seed ?? UInt64.random(in: 0..<UInt64(UInt32.max)),
                               removeBackground: project.removeBackground, startedAt: Date())
     }

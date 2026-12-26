@@ -20,9 +20,9 @@ struct OnboardingView: View {
         }
         var subtitle: String {
             switch self {
-            case .fastStart: return "Small Shape · add Paint separately"
+            case .fastStart: return "Multiview Shape · add Paint separately"
             case .bestQuality: return "Large Shape · add Paint separately"
-            case .everything: return "All three Shape models"
+            case .everything: return "Multiview + Large Shape"
             }
         }
         var icon: String {
@@ -34,9 +34,9 @@ struct OnboardingView: View {
         }
         var models: Set<ModelID> {
             switch self {
-            case .fastStart: return ModelCatalog.fastStart
+            case .fastStart: return [.shapeMultiview]
             case .bestQuality: return ModelCatalog.bestQuality
-            case .everything: return ModelCatalog.everything
+            case .everything: return [.shapeMultiview, .shapeLarge]
             }
         }
         var bytes: Int64 { ModelCatalog.totalBytes(of: models) }

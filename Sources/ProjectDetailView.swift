@@ -82,13 +82,7 @@ struct ProjectDetailView: View {
     }
 
     private var imagePane: some View {
-        Group {
-            if project.isImportedMesh || project.shapeModel == .multiview {
-                multiviewPane
-            } else {
-                singleImagePane
-            }
-        }
+        multiviewPane
     }
 
     private var multiviewPane: some View {
@@ -96,12 +90,12 @@ struct ProjectDetailView: View {
             HStack {
                 Text(project.isImportedMesh ? "Texture references" : "Multiview references").font(.headline)
                 Spacer()
-                Text(project.isImportedMesh ? "Front required · others optional" : "4 required · 2 optional for Paint").font(.caption).foregroundStyle(.secondary)
+                Text(project.isImportedMesh ? "Front required · others optional" : (project.shapeModel == .large ? "Large: front only · other views for Paint" : "Front required · sides optional · top/bottom Paint only")).font(.caption).foregroundStyle(.secondary)
             }.padding(.horizontal, 18).padding(.top, 14)
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { multiviewSlot("Front", key: "front"); multiviewSlot("Left", key: "left") }
-                GridRow { multiviewSlot("Back", key: "back"); multiviewSlot("Right", key: "right") }
-                GridRow { multiviewSlot("Top · optional", key: "top"); multiviewSlot("Bottom · optional", key: "bottom") }
+                GridRow { multiviewSlot("Front · required", key: "front"); multiviewSlot("Left · optional", key: "left") }
+                GridRow { multiviewSlot("Back · optional", key: "back"); multiviewSlot("Right · optional", key: "right") }
+                GridRow { multiviewSlot("Top · Paint only", key: "top"); multiviewSlot("Bottom · Paint only", key: "bottom") }
             }
         }
     }
@@ -111,13 +105,28 @@ struct ProjectDetailView: View {
             HStack {
                 Text(title).font(.caption.weight(.medium))
                 Spacer()
-                if (["top", "bottom"].contains(key) || (project.isImportedMesh && key != "front")), store.multiviewURL(key, for: project) != nil {
+                if key == "front", store.imageURL(for: project) != nil {
+                    if !project.removeBackground {
+                        Button { store.setRemoveBackground(true, for: project.id) } label: {
+                            Image(systemName: "person.crop.rectangle.badge.xmark")
+                        }.buttonStyle(.borderless).help("Remove background")
+                    } else {
+                        Button {
+                            if let (original, mask) = store.maskEditingInputs(for: project.id) {
+                                editorInputs = MaskEditorInputs(original: original, mask: mask)
+                            }
+                        } label: {
+                            Image(systemName: "paintbrush.pointed")
+                        }.buttonStyle(.borderless).help("Touch up background removal")
+                    }
+                }
+                if key != "front", store.multiviewURL(key, for: project) != nil {
                     Button { store.clearMultiviewImage(key, for: project.id) } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }.buttonStyle(.borderless).help("Remove optional view")
                 }
             }.padding(.horizontal, 10)
-            .help(["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh ? "Texture reference (front required)" : "Required for geometry and texture"))
+            .help(key == "front" ? "Front reference required for Shape and Paint." : (["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh || project.shapeModel == .large ? "Optional reference for Paint; all cardinal views are required to paint." : "Optional for Multiview Shape; required for Paint.")))
             ImageDropView(imageURL: key == "front" ? store.imageURL(for: project) : store.multiviewURL(key, for: project),
                           reloadKey: store.inputVersion(project.id), compact: true) { dropped in
                 if key == "front" {
@@ -440,10 +449,10 @@ struct ProjectDetailView: View {
                     .help("Install the selected shape and, for automatic texturing, paint models")
                     .disabled(paintJob.isRunning)
             } else if project.generations.isEmpty {
-                actionPill(project.autoPaint ? "Generate + Paint" : "Generate", "play.fill", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                actionPill(project.autoPaint && project.shapeModel == .multiview && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) ? "Generate + Paint" : "Generate", "play.fill", fill: shapeBlue) { runtime.requestGenerate(project.id) }
                     .disabled(paintJob.isRunning)
             } else {
-                actionPill(project.autoPaint ? "Generate + Paint" : "Regenerate", "arrow.clockwise", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                actionPill(project.autoPaint && project.shapeModel == .multiview && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) ? "Generate + Paint" : "Regenerate", "arrow.clockwise", fill: shapeBlue) { runtime.requestGenerate(project.id) }
                     .disabled(paintJob.isRunning)
             }
         }
