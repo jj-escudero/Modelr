@@ -442,7 +442,7 @@ struct ProjectDetailView: View {
                 actionPill("Stop", "stop.fill", fill: .red) { runtime.cancelShape(project.id) }
                     .disabled(!shapeJob.isCancellable)
                     .opacity(shapeJob.isCancellable ? 1 : 0.45)
-            } else if !anyShapeModelInstalled || (project.autoPaint && !anyPaintModelInstalled) {
+            } else if !anyShapeModelInstalled || (project.autoPaint && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) && !anyPaintModelInstalled) {
                 // No shape weights at all: an explicit CTA that routes to the model
                 // manager (§4.9 weightsMissing — never a bare error).
                 actionPill("Get Models", "arrow.down.circle", fill: .gray) { runtime.showModelManager() }

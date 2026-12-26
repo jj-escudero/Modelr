@@ -39,7 +39,7 @@ struct SteppedSlider: NSViewRepresentable {
     }
 }
 
-/// Popover content: the Small/Large model picker plus the quality controls —
+/// Popover content: Multiview quality controls —
 /// one effort slider in normal mode, every knob (steps/guidance/octree/
 /// quantization/seed) in advanced mode. Per DESIGN.md §5.
 struct ModelSettingsPopover: View {
@@ -219,10 +219,6 @@ struct ModelSettingsPopover: View {
     private var advancedBinding: Binding<Bool> {
         Binding(get: { store.project(projectID)?.advancedMode ?? false },
                 set: { store.setAdvancedMode($0, for: projectID) })
-    }
-    private var modelBinding: Binding<ShapeModel> {
-        Binding(get: { store.project(projectID)?.shapeModel ?? .small },
-                set: { store.setShapeModel($0, for: projectID) })
     }
     private var qualityIndex: Binding<Int> {
         Binding(get: { QualityPreset.ordered.firstIndex(of: store.project(projectID)?.quality ?? .fast) ?? 1 },
