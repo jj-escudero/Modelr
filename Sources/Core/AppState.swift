@@ -123,9 +123,7 @@ enum PaintJobState: Equatable {
     case rendering
     case denoising(step: Int, total: Int)
     case decoding
-    case upscaling
     case baking
-    case inpainting
     case committing
     case cancelling
     case failed(stage: String, message: String)
@@ -150,9 +148,7 @@ enum PaintStage: Equatable {
     case rendering
     case denoising(step: Int, total: Int)
     case decoding
-    case upscaling
     case baking
-    case inpainting
 }
 
 // MARK: - §4.6 Engine arbiter
@@ -193,6 +189,10 @@ struct PaintJob: Equatable {
     var token: UInt64
     var state: PaintJobState = .idle
     var fraction: Double?
+    var nativeTextureOnly = false
+    var isCancellable: Bool {
+        state.isCancellable || (nativeTextureOnly && [.loadingModel, .decoding, .baking].contains(state))
+    }
 }
 
 // MARK: - Whole-app state
@@ -226,6 +226,16 @@ struct AppState: Equatable {
     func shapeState(_ project: UUID) -> ShapeJobState { shape[project]?.state ?? .idle }
     func paintState(_ project: UUID) -> PaintJobState { paint[project]?.state ?? .idle }
     func installState(_ model: ModelID) -> ModelInstallState { models[model] ?? .notInstalled }
+
+    /// Pause the expensive editor only while an actual native Paint job holds
+    /// the shared engine. Queued or stale jobs, Shape and legacy Paint never
+    /// enter this mode. Keep it through cancellation until the worker releases.
+    var nativePaintGPUOwner: JobKey? {
+        guard case .held(let key) = engine.owner, key.kind == .paint,
+              let job = paint[key.project], job.token == key.token,
+              job.nativeTextureOnly, job.state.isRunning else { return nil }
+        return key
+    }
 
     mutating func mintToken() -> UInt64 {
         nextToken += 1

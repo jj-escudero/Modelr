@@ -45,24 +45,6 @@ final class LegacyMigrationTests: XCTestCase {
         XCTAssertEqual(plan.deletions.count, 2)
     }
 
-    func testPaintFilesMapIntoPaintSmall() {
-        let plan = LegacyMigration.plan(files: [
-            ("paint/hunyuan3d-paint-v2-0/unet/diffusion_pytorch_model.safetensors",
-             bytes(.paintSmall, "unet/diffusion_pytorch_model.safetensors")),
-            ("paint/hunyuan3d-paint-v2-0/vae/diffusion_pytorch_model.safetensors",
-             bytes(.paintSmall, "vae/diffusion_pytorch_model.safetensors")),
-            ("paint/realesrgan/rrdbnet_mlx.safetensors",
-             bytes(.paintSmall, "realesrgan/rrdbnet_mlx.safetensors")),
-        ])
-        XCTAssertEqual(plan.moves.map(\.model), [.paintSmall, .paintSmall, .paintSmall])
-        XCTAssertEqual(plan.moves.map(\.to), [
-            "unet/diffusion_pytorch_model.safetensors",
-            "vae/diffusion_pytorch_model.safetensors",
-            "realesrgan/rrdbnet_mlx.safetensors",
-        ])
-        XCTAssertTrue(plan.deletions.isEmpty)
-    }
-
     func testJunkAndUnknownFilesAreDeleted() {
         let plan = LegacyMigration.plan(files: [
             ("shape/weights/readme.txt", 42),

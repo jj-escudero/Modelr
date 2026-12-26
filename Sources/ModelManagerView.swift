@@ -21,9 +21,9 @@ struct ModelManagerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(ModelID.allCases) { model in
+            ForEach(ModelID.allCases.filter { $0 != .shapeSmall }) { model in
                 ModelRow(model: model, importTarget: $importTarget)
-                if model != ModelID.allCases.last {
+                if model != ModelID.allCases.filter({ $0 != .shapeSmall }).last {
                     Divider().padding(.leading, 16)
                 }
             }
@@ -91,10 +91,10 @@ private struct ModelRow: View {
         switch state {
         case .notInstalled:
             Menu {
-                Button("Download (\(OnboardingView.gb(catalog.totalBytes)))") {
+                if !model.isNativePaint { Button("Download (\(OnboardingView.gb(catalog.totalBytes)))") {
                     runtime.install(model)
-                }
-                Button("Import weights folder…") { importTarget = model }
+                } }
+                Button(model.isNativePaint ? "Import verified GGUF folder…" : "Import weights folder…") { importTarget = model }
             } label: {
                 Text("Install").frame(maxWidth: .infinity)
             }
@@ -113,10 +113,12 @@ private struct ModelRow: View {
         case .paused:
             HStack(spacing: 8) {
                 Button("Cancel", role: .destructive) { runtime.removeInstall(model) }
-                Button { runtime.resumeInstall(model) } label: {
-                    Text("Resume")
+                if model.isNativePaint {
+                    Button("Import folder…") { importTarget = model }
+                } else {
+                    Button { runtime.resumeInstall(model) } label: { Text("Resume") }
+                        .buttonStyle(.borderedProminent)
                 }
-                .buttonStyle(.borderedProminent)
             }
 
         case .verifying:
@@ -132,8 +134,8 @@ private struct ModelRow: View {
         case .failed:
             HStack(spacing: 8) {
                 Button("Import…") { importTarget = model }
-                Button("Retry") { runtime.retryInstall(model) }
-                    .buttonStyle(.borderedProminent)
+                if !model.isNativePaint { Button("Retry") { runtime.retryInstall(model) }
+                    .buttonStyle(.borderedProminent) }
             }
         }
     }
@@ -144,7 +146,7 @@ private struct ModelRow: View {
     private var statusLine: some View {
         switch state {
         case .notInstalled:
-            Label("\(OnboardingView.gb(catalog.totalBytes)) download",
+            Label(model.isNativePaint ? "Local GGUF weights · import verified folder" : "\(OnboardingView.gb(catalog.totalBytes)) download",
                   systemImage: "arrow.down.circle.dotted")
                 .font(.caption).foregroundStyle(.tertiary)
 

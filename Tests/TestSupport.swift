@@ -86,7 +86,7 @@ struct PaintWalker {
     }
 
     @discardableResult
-    mutating func toPreparing(model: ModelID = .paintSmall,
+    mutating func toPreparing(model: ModelID = .paintSMD,
                               file: StaticString = #filePath, line: UInt = #line) -> [AppEffect] {
         let effects = send(.paintRequested(project: project, model: model))
         XCTAssertEqual(jobState, .preparing, file: file, line: line)

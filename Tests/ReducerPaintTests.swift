@@ -4,6 +4,24 @@ import XCTest
 /// and Denoising ONLY), the unwrap failure edge, and stale-token drops.
 final class ReducerPaintTests: XCTestCase {
 
+    func testTrellisCancelsDuringNativeBakeAndIgnoresLateProgress() {
+        var w = PaintWalker(installed: [.paintTrellis])
+        _ = w.toPreparing(model: .paintTrellis)
+        _ = w.send(.paintStaged(project: w.project, token: w.token, error: nil))
+        _ = w.send(.paintUnwrapFinished(project: w.project, token: w.token, error: nil))
+        _ = w.send(.engineGranted(w.key))
+        _ = w.send(.paintEngineStage(project: w.project, token: w.token, stage: .baking, fraction: 0.94))
+        XCTAssertEqual(w.jobState, .baking)
+        XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [.cancelEngine(w.key)])
+        XCTAssertEqual(w.jobState, .cancelling)
+        _ = w.send(.paintEngineStage(project: w.project, token: w.token, stage: .baking, fraction: 0.99))
+        XCTAssertEqual(w.jobState, .cancelling)
+        let effects = w.send(.paintEngineFinished(project: w.project, token: w.token, result: .cancelled))
+        XCTAssertTrue(effects.contains(.discardPaintStaging(project: w.project, token: w.token)))
+        XCTAssertTrue(effects.contains(.releaseEngine(w.key)))
+        XCTAssertEqual(w.jobState, .idle)
+    }
+
     // MARK: happy path
 
     func testPaintWalksPrepareUnwrapWaitGrant() {
@@ -33,12 +51,8 @@ final class ReducerPaintTests: XCTestCase {
         XCTAssertEqual(w.jobState, .denoising(step: 2, total: 10))
         w.send(.paintEngineStage(project: w.project, token: w.token, stage: .decoding, fraction: 0.8))
         XCTAssertEqual(w.jobState, .decoding)
-        w.send(.paintEngineStage(project: w.project, token: w.token, stage: .upscaling, fraction: 0.88))
-        XCTAssertEqual(w.jobState, .upscaling)
         w.send(.paintEngineStage(project: w.project, token: w.token, stage: .baking, fraction: 0.93))
         XCTAssertEqual(w.jobState, .baking)
-        w.send(.paintEngineStage(project: w.project, token: w.token, stage: .inpainting, fraction: 0.97))
-        XCTAssertEqual(w.jobState, .inpainting)
     }
 
     func testUpscalingIsPassedThroughWhenSuperResOff() {
@@ -78,7 +92,7 @@ final class ReducerPaintTests: XCTestCase {
 
     func testPaintWithoutWeightsRoutesToModelManager() {
         var w = PaintWalker(installed: [.shapeSmall])   // paint weights absent
-        let effects = w.send(.paintRequested(project: w.project, model: .paintSmall))
+        let effects = w.send(.paintRequested(project: w.project, model: .paintSMD))
         XCTAssertEqual(effects, [.openModelManager])
         XCTAssertEqual(w.jobState, .idle)
     }
@@ -86,7 +100,7 @@ final class ReducerPaintTests: XCTestCase {
     func testPaintWhileRunningIsDropped() {
         var w = PaintWalker()
         w.toLoading()
-        XCTAssertEqual(w.send(.paintRequested(project: w.project, model: .paintSmall)), [])
+        XCTAssertEqual(w.send(.paintRequested(project: w.project, model: .paintSMD)), [])
         XCTAssertEqual(w.jobState, .loadingModel)
     }
 
@@ -115,9 +129,7 @@ final class ReducerPaintTests: XCTestCase {
             (.rendering, "Rendering"),
             (.denoising(step: 1, total: 10), "Denoising"),
             (.decoding, "Decoding"),
-            (.upscaling, "Upscaling"),
             (.baking, "Baking"),
-            (.inpainting, "Inpainting"),
         ]
         for (stage, label) in stages {
             var w = PaintWalker()
@@ -148,7 +160,7 @@ final class ReducerPaintTests: XCTestCase {
         w.send(.paintEngineFinished(project: w.project, token: deadToken, result: .failure("boom")))
         guard case .failed = w.jobState else { return XCTFail("expected failed, got \(w.jobState)") }
 
-        let effects = w.send(.paintRequested(project: w.project, model: .paintSmall))
+        let effects = w.send(.paintRequested(project: w.project, model: .paintSMD))
         XCTAssertEqual(w.jobState, .preparing)
         XCTAssertNotEqual(w.token, deadToken)
         XCTAssertEqual(effects, [.stagePaint(project: w.project, token: w.token)])
@@ -175,7 +187,7 @@ final class ReducerPaintTests: XCTestCase {
         }
     }
 
-    func testCancelHasNoEdgeAnywhereElse() {
+    func testCancelBoundariesForNativeWorker() {
         // Preparing
         var w = PaintWalker()
         w.toPreparing()
@@ -192,15 +204,12 @@ final class ReducerPaintTests: XCTestCase {
         XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [])
         XCTAssertEqual(w.jobState, .waitingForEngine)
 
-        // LoadingModel
+        // Native loading, decoding and baking hold a cancellable child process.
         w = PaintWalker(); w.toLoading()
-        XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [])
-        XCTAssertEqual(w.jobState, .loadingModel)
-
-        // Post-denoise stages
-        for stage in [PaintStage.decoding, .upscaling, .baking, .inpainting] {
+        XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [.cancelEngine(w.key)])
+        for stage in [PaintStage.decoding, .baking] {
             w = PaintWalker(); w.to(stage)
-            XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [])
+            XCTAssertEqual(w.send(.paintCancelRequested(project: w.project)), [.cancelEngine(w.key)])
         }
 
         // Committing

@@ -36,8 +36,10 @@ final class ProjectStorePaintTests: XCTestCase {
         store.setImage(fromURL: img, for: p.id)
         XCTAssertNotNil(store.imageURL(for: store.project(p.id)!), "input image should process")
 
+        store.setShapeModel(.multiview, for: p.id)
+        for view in ["left","back","right"] { store.setMultiviewImage(fromURL: img, view: view, for: p.id) }
         let staged = try store.stageShapeRun(for: p.id)
-        try Data(repeating: 7, count: 64).write(to: staged.mesh)   // stand-in mesh (>8 bytes)
+        try MeshDecimator.serialize(positions: [SIMD3(0,0,0), SIMD3(1,0,0), SIMD3(0,1,0)], faces: [SIMD3(0,1,2)]).write(to: staged.mesh)
         XCTAssertNil(store.commitShapeRun(staged))
         return p.id
     }
@@ -46,15 +48,33 @@ final class ProjectStorePaintTests: XCTestCase {
     private func stagePaint(_ id: Project.ID, model: PaintModel, seed: UInt64?)
     throws -> ProjectStore.StagedPaintRun {
         store.setPaintModel(model, for: id)
-        store.setPaintAdvanced(true, for: id)          // advanced surfaces the seed field
         store.setPaintSeed(seed, for: id)
         return try store.stagePaintRun(for: id)
     }
 
     private func writeMaps(_ staged: ProjectStore.StagedPaintRun, mr: Bool) throws {
-        try Data(repeating: 1, count: 64).write(to: staged.outMesh)
+        let shape = try Data(contentsOf: staged.shapeMesh)
+        var painted = shape.dropLast(12)
+        painted.append(Data(repeating: 0, count: 24))
+        painted.append(shape.suffix(12))
+        try painted.write(to: staged.outMesh)
         try Data(repeating: 2, count: 64).write(to: staged.outTexture)
         if mr { try Data(repeating: 3, count: 64).write(to: staged.outMR) }
+    }
+
+    func testBothPaintEnginesHaveFixedContractAndLegacyDefaultsToQuality() throws {
+        let id = store.newProject().id
+        XCTAssertEqual(PaintModel.allCases, [.trellis, .smd])
+        XCTAssertEqual(PaintModel(legacyRaw: "small"), .trellis)
+        XCTAssertEqual(PaintModel(legacyRaw: "large"), .trellis)
+        store.setPaintModel(.smd, for: id)
+        let reopened = ProjectStore(rootDir: root)
+        let settings = try XCTUnwrap(reopened.project(id)).resolvedPaintSettings
+        XCTAssertEqual(settings.model, .smd)
+        XCTAssertEqual(settings.steps, 4)
+        XCTAssertEqual(settings.res, 1024)
+        XCTAssertEqual(settings.tex, 2048)
+        XCTAssertEqual(PaintModel.trellis.steps, 12)
     }
 
     func testImportedMeshPaintSnapshotsWithoutRegeneration() throws {
@@ -77,10 +97,12 @@ final class ProjectStorePaintTests: XCTestCase {
         let image = root.appendingPathComponent("import-reference.png")
         try Self.tinyPNG.write(to: image)
         store.setImage(fromURL: image, for: p.id)
+        XCTAssertThrowsError(try store.stagePaintRun(for: p.id))
+        for view in ["left","back","right"] { store.setMultiviewImage(fromURL: image, view: view, for: p.id) }
         let first = try store.stagePaintRun(for: p.id)
         XCTAssertNotNil(first.preservedUV)
         XCTAssertNil(first.triangleLimit)
-        XCTAssertEqual(Set(first.referenceViews.keys), ["front"])
+        XCTAssertEqual(Set(first.referenceViews.keys), ["front","left","back","right"])
         XCTAssertTrue(first.source.isImported)
         XCTAssertEqual(first.source.triangleCountRaw, 1)
         let firstInput = first.image
@@ -92,6 +114,7 @@ final class ProjectStorePaintTests: XCTestCase {
         painted.append(original.suffix(12))
         try painted.write(to: first.outMesh)
         try Self.tinyPNG.write(to: first.outTexture)
+        try Self.tinyPNG.write(to: first.outMR)
         XCTAssertNil(store.commitPaintRun(first))
         let paint = try XCTUnwrap(store.project(p.id)?.currentGeneration)
         XCTAssertEqual(paint.inputFileName, firstInput.lastPathComponent)
@@ -102,7 +125,7 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertTrue(reloaded.project(p.id)!.isImportedMesh)
         XCTAssertTrue(reloaded.project(p.id)!.importedHasUV)
         let next = try reloaded.stagePaintRun(for: p.id)
-        XCTAssertEqual(Set(next.referenceViews.keys), ["front","top"])
+        XCTAssertEqual(Set(next.referenceViews.keys), ["front","left","back","right"])
         XCTAssertNotEqual(next.image, firstInput)
         XCTAssertEqual(next.source.id, first.source.id)
         reloaded.discardPaintRun(next)
@@ -116,14 +139,16 @@ final class ProjectStorePaintTests: XCTestCase {
         let img = root.appendingPathComponent("auto.png")
         try Self.tinyPNG.write(to: img)
         store.setImage(fromURL: img, for: p.id)
+        store.setShapeModel(.multiview, for: p.id)
+        for view in ["left","back","right"] { store.setMultiviewImage(fromURL: img, view: view, for: p.id) }
         store.setTriangleLimit(100, for: p.id)
         store.setAutoPaint(true, for: p.id)
-        store.setPaintModel(.small, for: p.id)
+        store.setPaintModel(.trellis, for: p.id)
         let staged = try store.stageShapeRun(for: p.id)
         XCTAssertEqual(staged.settings.triangleLimit, 100)
-        XCTAssertEqual(staged.autoPaintSettings?.model, .small)
+        XCTAssertEqual(staged.autoPaintSettings?.model, .trellis)
         store.setAutoPaint(false, for: p.id)
-        store.setPaintModel(.large, for: p.id)
+        store.setPaintModel(.smd, for: p.id)
         store.setTriangleLimit(500, for: p.id)
 
         let positions: [SIMD3<Float>] = [SIMD3(0,0,0), SIMD3(1,0,0), SIMD3(0,1,0)]
@@ -136,7 +161,7 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertEqual(gen.triangleCountRaw, 1)
         let paint = try store.stagePaintRun(for: p.id, sourceShapeID: staged.genID,
                                             settingsOverride: staged.autoPaintSettings)
-        XCTAssertEqual(paint.settings.model, .small)
+        XCTAssertEqual(paint.settings.model, .trellis)
         XCTAssertEqual(paint.source.id, staged.genID)
         XCTAssertEqual(paint.image, staged.input)
     }
@@ -160,8 +185,7 @@ final class ProjectStorePaintTests: XCTestCase {
 
     func testPBRCommitRecordsMRAndSeed() throws {
         let id = try makeShape()
-        let staged = try stagePaint(id, model: .large, seed: 4242)
-        XCTAssertTrue(staged.isPBR)
+        let staged = try stagePaint(id, model: .smd, seed: 4242)
         XCTAssertEqual(staged.seed, 4242)
         XCTAssertEqual(staged.outMR.lastPathComponent, "painted_\(staged.paintID.uuidString)_mr.png")
 
@@ -173,37 +197,44 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertEqual(gen.paintedMRFileName, staged.outMR.lastPathComponent)
         XCTAssertEqual(gen.paintedTextureFileName, staged.outTexture.lastPathComponent)
         XCTAssertEqual(gen.paintSeedRaw, 4242)
-        XCTAssertEqual(gen.paintModel, .large)
+        XCTAssertEqual(gen.paintModel, .smd)
         XCTAssertTrue(FileManager.default.fileExists(atPath: staged.outMR.path))
 
         // The viewer picks the PBR content variant when the MR map is present.
-        if case .pbrMesh(_, _, let mr)? = store.currentViewerContent(for: store.project(id)!) {
+        if case .pbrMesh(_, _, let mr, _)? = store.currentViewerContent(for: store.project(id)!) {
             XCTAssertEqual(mr.lastPathComponent, staged.outMR.lastPathComponent)
         } else {
             XCTFail("expected .pbrMesh viewer content")
         }
     }
 
-    func testColorCommitHasNoMRAndStagesButLeavesItUnwritten() throws {
+    func testLegacyColorGenerationStillDisplaysWithoutMR() throws {
         let id = try makeShape()
-        let staged = try stagePaint(id, model: .small, seed: nil)
-        XCTAssertFalse(staged.isPBR)
-        try writeMaps(staged, mr: false)               // Color path never writes the MR map
+        let staged = try stagePaint(id, model: .trellis, seed: 1)
+        try writeMaps(staged, mr: true)
         XCTAssertNil(store.commitPaintRun(staged))
-
-        let gen = try XCTUnwrap(store.project(id)?.generations.last)
-        XCTAssertFalse(gen.isPBR)
-        XCTAssertNil(gen.paintedMRFileName)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.outMR.path))
-        if case .texturedMesh? = store.currentViewerContent(for: store.project(id)!) {} else {
-            XCTFail("expected .texturedMesh viewer content for a Color version")
+        let path = root.appendingPathComponent("projects.json")
+        var projects = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as! [[String: Any]]
+        var generations = projects[0]["generationsRaw"] as! [[String: Any]]
+        generations[generations.count-1]["paintModelRaw"] = "small"
+        generations[generations.count-1]["paintedMRFileName"] = nil
+        projects[0]["generationsRaw"] = generations
+        projects[0]["paintModelRaw"] = "small"
+        try JSONSerialization.data(withJSONObject: projects).write(to: path)
+        let reopened = ProjectStore(rootDir: root)
+        let project = try XCTUnwrap(reopened.project(id))
+        XCTAssertEqual(project.paintModel, .trellis)
+        XCTAssertEqual(project.currentGeneration?.paintModelLabel, "Color (legacy)")
+        XCTAssertFalse(project.currentGeneration!.isPBR)
+        if case .texturedMesh? = reopened.currentViewerContent(for: project) {} else {
+            XCTFail("expected legacy textured mesh")
         }
     }
 
     /// A PBR run that finished without an MR map is rejected (not silently downgraded).
     func testPBRCommitWithoutMRFails() throws {
         let id = try makeShape()
-        let staged = try stagePaint(id, model: .large, seed: 1)
+        let staged = try stagePaint(id, model: .smd, seed: 1)
         try writeMaps(staged, mr: false)               // outMR absent
         XCTAssertNotNil(store.commitPaintRun(staged))
         XCTAssertFalse(store.project(id)!.generations.contains { $0.isPainted })
@@ -214,7 +245,7 @@ final class ProjectStorePaintTests: XCTestCase {
 
     func testDiscardRemovesMR() throws {
         let id = try makeShape()
-        let staged = try stagePaint(id, model: .large, seed: 9)
+        let staged = try stagePaint(id, model: .smd, seed: 9)
         try writeMaps(staged, mr: true)
         store.discardPaintRun(staged)
         for u in [staged.outMesh, staged.outTexture, staged.outMR] {
@@ -226,7 +257,7 @@ final class ProjectStorePaintTests: XCTestCase {
 
     func testDeletingShapeCascadesAndRemovesMR() throws {
         let id = try makeShape()
-        let staged = try stagePaint(id, model: .large, seed: 5)
+        let staged = try stagePaint(id, model: .smd, seed: 5)
         try writeMaps(staged, mr: true)
         XCTAssertNil(store.commitPaintRun(staged))
         let shapeID = store.project(id)!.generations.first { $0.kind == .shape }!.id

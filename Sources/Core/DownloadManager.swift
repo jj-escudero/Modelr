@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CryptoKit
 
@@ -59,7 +60,7 @@ final class DownloadManager: @unchecked Sendable {
     }
 
     private static func fileSize(_ url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
+        (try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.size] as? Int64) ?? nil
     }
 
     /// Bytes already on disk for a model: complete files + partials. Used for the
@@ -93,6 +94,10 @@ final class DownloadManager: @unchecked Sendable {
 
     /// `.startDownload` — spawn the sequential per-file download for one model.
     func start(_ model: ModelID, attempt: UInt64) {
+        guard !model.isNativePaint else {
+            emit(.downloadFailed(model, attempt: attempt, message: "Link the verified local GGUF folder in Models."))
+            return
+        }
         lock.lock()
         currentTask?.cancel()
         pausing = false
@@ -317,8 +322,18 @@ final class DownloadManager: @unchecked Sendable {
             let scoped = folder.startAccessingSecurityScopedResource()
             defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
 
+            // The SMD flow is separate. Prefer existing verified common files, even
+            // when the user selects a folder containing only the student GGUF.
+            func source(_ file: CatalogFile) -> URL {
+                if model == .paintSMD && file.path != "tex_flow_1024.gguf",
+                   let shared = config.catalog(.paintTrellis).files.first(where: { $0 == file }),
+                   Self.fileSize(finalURL(.paintTrellis, shared)) == file.bytes {
+                    return finalURL(.paintTrellis, shared)
+                }
+                return folder.appendingPathComponent(file.path)
+            }
             for file in cat.files {                        // size validation first
-                let src = folder.appendingPathComponent(file.path)
+                let src = source(file)
                 guard Self.fileSize(src) == file.bytes else {
                     emit(.importWeightsFinished(
                         model, error: "\(file.path) is missing or has the wrong size."))
@@ -326,6 +341,42 @@ final class DownloadManager: @unchecked Sendable {
                 }
             }
             do {
+                if model.isNativePaint {
+                    // Verify all sources before publishing any links; never copy
+                    // or remove external weights. Stage links atomically as a slot.
+                    let dir = installDir(for: model)
+                    let slotPath = dir.resolvingSymlinksInPath().path
+                    var targets: [(CatalogFile, URL)] = []
+                    for file in cat.files {
+                        let src = source(file).resolvingSymlinksInPath()
+                        guard !src.path.hasPrefix(slotPath + "/") else {
+                            throw Failure.message("Select the original GGUF folder, not the installed link directory.")
+                        }
+                        guard try Self.sha256(of: src) == file.sha256 else {
+                            throw Failure.hashMismatch(file.path)
+                        }
+                        targets.append((file, src))
+                    }
+                    let stage = config.rootDir.appendingPathComponent(".trellis-link-" + UUID().uuidString)
+                    try fm.createDirectory(at: stage, withIntermediateDirectories: true)
+                    defer { try? fm.removeItem(at: stage) }
+                    for (file, src) in targets {
+                        let dst = stage.appendingPathComponent(file.path)
+                        if model == .paintSMD && (file.path == "tex_flow_1024.gguf" ||
+                            src.path.hasPrefix(installDir(for: .paintTrellis).path + "/")) {
+                            // APFS clone keeps the student installation independent of the
+                            // experimental directory without allocating duplicate data blocks.
+                            // On other volumes fall back to a normal copy for independence.
+                            if clonefile(src.path, dst.path, 0) != 0 { try fm.copyItem(at: src, to: dst) }
+                        } else {
+                            try fm.createSymbolicLink(at: dst, withDestinationURL: src)
+                        }
+                    }
+                    if fm.fileExists(atPath: dir.path) { try fm.removeItem(at: dir) }
+                    try fm.moveItem(at: stage, to: dir)
+                    emit(.importWeightsFinished(model, error: nil))
+                    return
+                }
                 for file in cat.files {
                     let src = folder.appendingPathComponent(file.path)
                     let dst = finalURL(model, file)

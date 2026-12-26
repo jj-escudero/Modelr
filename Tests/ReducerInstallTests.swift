@@ -29,10 +29,10 @@ final class ReducerInstallTests: XCTestCase {
     func testSecondInstallQueuesBehindTheFirst() {
         var s = readyState()
         reduce(&s, .installRequested(.shapeSmall))
-        let effects = reduce(&s, .installRequested(.paintSmall))
-        XCTAssertEqual(effects, [.persistInstallIntents([.shapeSmall, .paintSmall])])
-        XCTAssertEqual(s.installState(.paintSmall), .queued)
-        XCTAssertEqual(s.installQueue, [.paintSmall])
+        let effects = reduce(&s, .installRequested(.shapeLarge))
+        XCTAssertEqual(effects, [.persistInstallIntents([.shapeSmall, .shapeLarge])])
+        XCTAssertEqual(s.installState(.shapeLarge), .queued)
+        XCTAssertEqual(s.installQueue, [.shapeLarge])
     }
 
     func testDuplicateInstallRequestIsIdempotent() {
@@ -78,19 +78,19 @@ final class ReducerInstallTests: XCTestCase {
     func testVerifyOKInstallsAndStartsNextInQueue() {
         var s = readyState()
         reduce(&s, .installRequested(.shapeSmall))
-        reduce(&s, .installRequested(.paintSmall))
+        reduce(&s, .installRequested(.shapeLarge))
         reduce(&s, .downloadCompleted(.shapeSmall, attempt: 1))
         let effects = reduce(&s, .verifyFinished(.shapeSmall, attempt: 1, error: nil))
         XCTAssertEqual(s.installState(.shapeSmall), .installed)
-        XCTAssertEqual(s.installState(.paintSmall), .downloading(paintSmallInitialProgress()))
-        XCTAssertEqual(effects, [.startDownload(.paintSmall, attempt: 2),
-                                 .persistInstallIntents([.paintSmall])])
+        XCTAssertEqual(s.installState(.shapeLarge), .downloading(shapeLargeInitialProgress()))
+        XCTAssertEqual(effects, [.startDownload(.shapeLarge, attempt: 2),
+                                 .persistInstallIntents([.shapeLarge])])
     }
 
-    private func paintSmallInitialProgress() -> DownloadProgress {
+    private func shapeLargeInitialProgress() -> DownloadProgress {
         var p = DownloadProgress()
-        p.fileCount = ModelCatalog.model(.paintSmall).files.count
-        p.totalExpected = ModelCatalog.model(.paintSmall).totalBytes
+        p.fileCount = ModelCatalog.model(.shapeLarge).files.count
+        p.totalExpected = ModelCatalog.model(.shapeLarge).totalBytes
         return p
     }
 
@@ -133,7 +133,7 @@ final class ReducerInstallTests: XCTestCase {
     func testPauseKeepsBytesAndFreesTheSlot() {
         var s = readyState()
         reduce(&s, .installRequested(.shapeSmall))
-        reduce(&s, .installRequested(.paintSmall))
+        reduce(&s, .installRequested(.shapeLarge))
         var p = DownloadProgress(); p.totalBytes = 12_345
         reduce(&s, .downloadProgressed(.shapeSmall, attempt: 1, progress: p))
 
@@ -141,16 +141,16 @@ final class ReducerInstallTests: XCTestCase {
         XCTAssertEqual(s.installState(.shapeSmall), .paused(resumeBytes: 12_345))
         // Pause frees the slot; the queued model starts.
         XCTAssertEqual(effects, [.pauseDownload(.shapeSmall),
-                                 .startDownload(.paintSmall, attempt: 2)])
-        XCTAssertEqual(s.activeInstall, .paintSmall)
+                                 .startDownload(.shapeLarge, attempt: 2)])
+        XCTAssertEqual(s.activeInstall, .shapeLarge)
     }
 
     func testPauseHasNoEdgeFromQueuedOrVerifying() {
         var s = readyState()
         reduce(&s, .installRequested(.shapeSmall))
-        reduce(&s, .installRequested(.paintSmall))
-        XCTAssertEqual(reduce(&s, .installPauseRequested(.paintSmall)), [])
-        XCTAssertEqual(s.installState(.paintSmall), .queued)
+        reduce(&s, .installRequested(.shapeLarge))
+        XCTAssertEqual(reduce(&s, .installPauseRequested(.shapeLarge)), [])
+        XCTAssertEqual(s.installState(.shapeLarge), .queued)
 
         reduce(&s, .downloadCompleted(.shapeSmall, attempt: 1))
         XCTAssertEqual(reduce(&s, .installPauseRequested(.shapeSmall)), [])
@@ -172,7 +172,7 @@ final class ReducerInstallTests: XCTestCase {
         var s = readyState()
         reduce(&s, .installRequested(.shapeSmall))
         reduce(&s, .installPauseRequested(.shapeSmall))
-        reduce(&s, .installRequested(.paintSmall))            // takes the slot
+        reduce(&s, .installRequested(.shapeLarge))            // takes the slot
         let effects = reduce(&s, .installResumeRequested(.shapeSmall))
         XCTAssertEqual(s.installState(.shapeSmall), .queued)
         XCTAssertEqual(effects, [])                           // intent set unchanged
@@ -180,18 +180,19 @@ final class ReducerInstallTests: XCTestCase {
 
     // MARK: remove
 
-    func testRemoveOnlyFromInstalled() {
+    func testRemoveFromInstalledOrPaused() {
         var s = AppState.ready(installed: [.shapeSmall])
         let effects = reduce(&s, .installRemoveRequested(.shapeSmall))
         XCTAssertEqual(s.installState(.shapeSmall), .notInstalled)
         XCTAssertEqual(effects, [.removeModelFiles(.shapeSmall)])
 
-        // No remove edge from paused (exact table).
+        // Paused downloads can be cancelled in Models; remove their partials.
         var s2 = readyState()
-        reduce(&s2, .installRequested(.paintSmall))
-        reduce(&s2, .installPauseRequested(.paintSmall))
-        XCTAssertEqual(reduce(&s2, .installRemoveRequested(.paintSmall)), [])
-        if case .paused = s2.installState(.paintSmall) {} else { XCTFail("expected paused") }
+        reduce(&s2, .installRequested(.shapeLarge))
+        reduce(&s2, .installPauseRequested(.shapeLarge))
+        XCTAssertEqual(reduce(&s2, .installRemoveRequested(.shapeLarge)),
+                       [.removeModelFiles(.shapeLarge), .persistInstallIntents([])])
+        XCTAssertEqual(s2.installState(.shapeLarge), .notInstalled)
     }
 
     // MARK: import (offline install)
@@ -199,21 +200,21 @@ final class ReducerInstallTests: XCTestCase {
     func testImportVerifiesThenInstalls() {
         var s = readyState()
         let folder = URL(fileURLWithPath: "/tmp/weights")
-        let effects = reduce(&s, .importWeightsRequested(.paintLarge, folder: folder))
-        XCTAssertEqual(s.installState(.paintLarge), .verifying)
-        XCTAssertEqual(effects, [.importWeights(.paintLarge, folder: folder),
-                                 .persistInstallIntents([.paintLarge])])
+        let effects = reduce(&s, .importWeightsRequested(.paintSMD, folder: folder))
+        XCTAssertEqual(s.installState(.paintSMD), .verifying)
+        XCTAssertEqual(effects, [.importWeights(.paintSMD, folder: folder),
+                                 .persistInstallIntents([.paintSMD])])
 
-        let done = reduce(&s, .importWeightsFinished(.paintLarge, error: nil))
-        XCTAssertEqual(s.installState(.paintLarge), .installed)
+        let done = reduce(&s, .importWeightsFinished(.paintSMD, error: nil))
+        XCTAssertEqual(s.installState(.paintSMD), .installed)
         XCTAssertEqual(done, [.persistInstallIntents([])])
     }
 
     func testImportFailureLandsInFailed() {
         var s = readyState()
-        reduce(&s, .importWeightsRequested(.paintLarge, folder: URL(fileURLWithPath: "/tmp/w")))
-        reduce(&s, .importWeightsFinished(.paintLarge, error: "unet/config.json is missing or has the wrong size."))
-        XCTAssertEqual(s.installState(.paintLarge),
+        reduce(&s, .importWeightsRequested(.paintSMD, folder: URL(fileURLWithPath: "/tmp/w")))
+        reduce(&s, .importWeightsFinished(.paintSMD, error: "unet/config.json is missing or has the wrong size."))
+        XCTAssertEqual(s.installState(.paintSMD),
                        .failed("unet/config.json is missing or has the wrong size."))
     }
 
@@ -230,12 +231,12 @@ final class ReducerInstallTests: XCTestCase {
         var s = AppState()
         _ = AppReducer.reduce(&s, .bootScanned(legacyLayoutDetected: false, report: BootReport(
             installed: [.shapeSmall],
-            resumable: [.paintSmall: 1_234],
+            resumable: [.shapeLarge: 1_234],
             onboardingComplete: true)))
         XCTAssertEqual(s.phase, .ready)
         XCTAssertEqual(s.installState(.shapeSmall), .installed)
-        XCTAssertEqual(s.installState(.paintSmall), .paused(resumeBytes: 1_234))
-        XCTAssertEqual(s.installState(.shapeLarge), .notInstalled)
+        XCTAssertEqual(s.installState(.shapeLarge), .paused(resumeBytes: 1_234))
+        XCTAssertEqual(s.installState(.shapeMultiview), .notInstalled)
     }
 
     func testBootFirstRunEntersOnboarding() {

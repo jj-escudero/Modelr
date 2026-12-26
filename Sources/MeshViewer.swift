@@ -6,7 +6,7 @@ import ImageIO
 enum ViewerContent: Equatable {
     case mesh(URL)                    // binary .mesh (preview or final shape)
     case texturedMesh(URL, URL)       // .tmesh (with UVs) + texture image
-    case pbrMesh(URL, albedo: URL, metallicRoughness: URL)  // .tmesh + albedo + MR (G=rough, B=metal)
+    case pbrMesh(URL, albedo: URL, metallicRoughness: URL, normal: URL? = nil)  // .tmesh + albedo + MR (G=rough, B=metal)
     case points(URL)                  // a streaming near-surface point cloud (.bin float32 xyz)
 }
 
@@ -117,8 +117,8 @@ struct MeshViewer: NSViewRepresentable {
         switch content {
         case .mesh(let url):                      return loadMesh(url)
         case .texturedMesh(let mesh, let tex):    return loadTexturedMesh(mesh, texture: tex)
-        case .pbrMesh(let mesh, let albedo, let mr):
-            return loadTexturedMesh(mesh, texture: albedo, metallicRoughness: mr)
+        case .pbrMesh(let mesh, let albedo, let mr, let normal):
+            return loadTexturedMesh(mesh, texture: albedo, metallicRoughness: mr, normal: normal)
         case .points(let url):                    return loadPoints(url)
         }
     }
@@ -128,7 +128,7 @@ struct MeshViewer: NSViewRepresentable {
     /// to physically-based lighting: albedo → diffuse, and the MR map is split into
     /// its glTF channels — G → roughness, B → metalness — as grayscale images.
     private static func loadTexturedMesh(_ url: URL, texture: URL,
-                                         metallicRoughness: URL? = nil) -> (SCNNode, SCNVector3, CGFloat)? {
+                                         metallicRoughness: URL? = nil, normal: URL? = nil) -> (SCNNode, SCNVector3, CGFloat)? {
         guard let data = try? Data(contentsOf: url), data.count >= 8 else { return nil }
         let n = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: Int32.self) })
         let m = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) })
@@ -171,6 +171,10 @@ struct MeshViewer: NSViewRepresentable {
             }
         } else {
             material.lightingModel = .blinn
+        }
+        if let normal, let image = loadCGImage(normal) {
+            material.normal.contents = image
+            material.normal.wrapS = .repeat; material.normal.wrapT = .repeat
         }
         geometry.materials = [material]
 

@@ -20,9 +20,9 @@ struct OnboardingView: View {
         }
         var subtitle: String {
             switch self {
-            case .fastStart: return "Small shape + color texture"
-            case .bestQuality: return "Large shape + PBR texture"
-            case .everything: return "All four models"
+            case .fastStart: return "Multiview Shape · add Paint separately"
+            case .bestQuality: return "Large Shape · add Paint separately"
+            case .everything: return "Multiview + Large Shape"
             }
         }
         var icon: String {
@@ -34,9 +34,9 @@ struct OnboardingView: View {
         }
         var models: Set<ModelID> {
             switch self {
-            case .fastStart: return ModelCatalog.fastStart
+            case .fastStart: return [.shapeMultiview]
             case .bestQuality: return ModelCatalog.bestQuality
-            case .everything: return ModelCatalog.everything
+            case .everything: return [.shapeMultiview, .shapeLarge]
             }
         }
         var bytes: Int64 { ModelCatalog.totalBytes(of: models) }
@@ -88,7 +88,7 @@ struct OnboardingView: View {
             Text("Choose your models")
                 .font(.title2.weight(.semibold))
                 .padding(.top, 28)
-            Text("Add or remove anytime in Settings → Models.")
+            Text("Add or remove anytime in Settings → Models. TRELLIS Paint weights are imported locally there.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

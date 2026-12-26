@@ -54,6 +54,7 @@ enum MeshExporter {
         /// B = metallic). Provided by the PBR paint path; GLB embeds it alongside
         /// the base color.
         let metallicRoughnessPNG: Data?
+        let normalPNG: Data?
     }
 
     // MARK: - Public entry point
@@ -62,10 +63,10 @@ enum MeshExporter {
     /// `format` to `dest`. OBJ additionally writes a companion `.mtl` and `.png`
     /// next to `dest`. `metallicRoughness` affects GLB only (§4.8: PBR GLB carries
     /// albedo + metallic-roughness); the other formats have no standard slot for it.
-    static func export(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil,
+    static func export(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil, normal: URL? = nil,
                        format: MeshExportFormat, to dest: URL) throws {
         let mesh = try read(meshURL: meshURL, textureURL: texture,
-                            metallicRoughnessURL: metallicRoughness)
+                            metallicRoughnessURL: metallicRoughness, normalURL: normal)
         switch format {
         case .stl: try encodeSTL(mesh).write(to: dest)
         case .ply: try encodePLY(mesh).write(to: dest)
@@ -90,7 +91,7 @@ enum MeshExporter {
     // MARK: - Reading
 
     static func read(meshURL: URL, textureURL: URL?,
-                     metallicRoughnessURL: URL? = nil) throws -> MeshData {
+                     metallicRoughnessURL: URL? = nil, normalURL: URL? = nil) throws -> MeshData {
         guard let data = try? Data(contentsOf: meshURL), data.count >= 8 else { throw ExportError.unreadable }
         let n = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: Int32.self) })
         let m = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) })
@@ -120,7 +121,7 @@ enum MeshExporter {
         return MeshData(vertCount: n, faceCount: m, verts: verts, normals: normals, uvs: uvs,
                         indices: indices, rawVerts: rawVerts, rawNormals: rawNormals,
                         rawUVs: rawUVs, rawFaces: rawFaces, texturePNG: png,
-                        metallicRoughnessPNG: mrPNG)
+                        metallicRoughnessPNG: mrPNG, normalPNG: try normalURL.map { try Data(contentsOf: $0) })
     }
 
     private static func floats(_ d: Data, count: Int) -> [Float] {
@@ -272,6 +273,7 @@ enum MeshExporter {
         // PBR: a metallic-roughness map rides along only when the base color does
         // (both sample the same TEXCOORD_0 per glTF 2.0 pbrMetallicRoughness).
         let hasMR = hasUV && mesh.metallicRoughnessPNG != nil
+        let hasNormal = hasUV && mesh.normalPNG != nil
 
         // BIN buffer — concatenate the raw LE slices (already in glTF's expected byte layout),
         // 4-byte aligned by construction (12n, 12n, 8n, 12m are all multiples of 4).
@@ -299,6 +301,13 @@ enum MeshExporter {
             mrOffset = bin.count
             mrLen = mr.count
             bin.append(mr)
+        }
+        var normalOffset = 0, normalLen = 0
+        if hasNormal, let png = mesh.normalPNG {
+            while bin.count % 4 != 0 { bin.append(0) }
+            normalOffset = bin.count
+            normalLen = png.count
+            bin.append(png)
         }
         let bufferLen = bin.count       // logical buffer length (unpadded)
         while bin.count % 4 != 0 { bin.append(0) }     // pad chunk to 4 bytes
@@ -371,7 +380,15 @@ enum MeshExporter {
                 pbr["roughnessFactor"] = 1.0
             }
             primitive["material"] = 0
-            json["materials"] = [["name": "painted", "pbrMetallicRoughness": pbr]]
+            var material: [String: Any] = ["name": "painted", "pbrMetallicRoughness": pbr]
+            if hasNormal {
+                let index = textures.count
+                bufferViews.append(["buffer": 0, "byteOffset": normalOffset, "byteLength": normalLen])
+                images.append(["bufferView": nextBV, "mimeType": "image/png"])
+                textures.append(["sampler": 0, "source": index])
+                material["normalTexture"] = ["index": index, "scale": 1.0]
+            }
+            json["materials"] = [material]
             json["textures"] = textures
             json["images"] = images
             json["samplers"] = [["magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497]]

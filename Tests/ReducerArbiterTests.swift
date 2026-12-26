@@ -4,6 +4,55 @@ import XCTest
 /// bookkeeping the reducer owns (the actor's evict sequencing is runtime-side).
 final class ReducerArbiterTests: XCTestCase {
 
+    func testNativePaintFocusTracksOwnershipAndCancellation() {
+        var s = AppState.ready()
+        let shape = UUID(), paint = UUID()
+        _ = AppReducer.reduce(&s, .shapeGenerateRequested(project: shape, model: .shapeSmall))
+        let sk = JobKey(kind: .shape, project: shape, token: s.shape[shape]!.token)
+        _ = AppReducer.reduce(&s, .shapeStaged(project: shape, token: sk.token, error: nil))
+        _ = AppReducer.reduce(&s, .engineGranted(sk))
+        XCTAssertNil(s.nativePaintGPUOwner)
+
+        _ = AppReducer.reduce(&s, .paintRequested(project: paint, model: .paintTrellis))
+        let pk = JobKey(kind: .paint, project: paint, token: s.paint[paint]!.token)
+        _ = AppReducer.reduce(&s, .paintStaged(project: paint, token: pk.token, error: nil))
+        _ = AppReducer.reduce(&s, .paintUnwrapFinished(project: paint, token: pk.token, error: nil))
+        XCTAssertEqual(s.paintState(paint), .waitingForEngine)
+        XCTAssertNil(s.nativePaintGPUOwner, "queued TRELLIS must not hide an active Shape editor")
+
+        _ = AppReducer.reduce(&s, .shapeEngineFinished(project: shape, token: sk.token, result: .success))
+        XCTAssertEqual(s.nativePaintGPUOwner, pk)
+        _ = AppReducer.reduce(&s, .engineGranted(pk))
+        _ = AppReducer.reduce(&s, .paintEngineStage(project: paint, token: pk.token,
+                                                    stage: .denoising(step: 2, total: 12), fraction: 0.23))
+        XCTAssertEqual(s.nativePaintGPUOwner, pk)
+        _ = AppReducer.reduce(&s, .paintCancelRequested(project: paint))
+        XCTAssertEqual(s.paintState(paint), .cancelling)
+        XCTAssertEqual(s.nativePaintGPUOwner, pk, "wait for native release, not just Stop")
+        _ = AppReducer.reduce(&s, .paintEngineFinished(project: paint, token: pk.token, result: .cancelled))
+        XCTAssertNil(s.nativePaintGPUOwner)
+        XCTAssertEqual(s.paintState(paint), .idle)
+    }
+
+    func testNativePaintFocusRestoresEditorOnSuccessFailureAndStaleToken() {
+        let id = UUID(), key = JobKey(kind: .paint, project: id, token: 42)
+        for result in [EngineResult.success, .failure("worker error")] {
+            var s = AppState.ready()
+            s.engine.owner = .held(key)
+            s.paint[id] = PaintJob(token: key.token, state: .baking, nativeTextureOnly: true)
+            XCTAssertEqual(s.nativePaintGPUOwner, key)
+            _ = AppReducer.reduce(&s, .paintEngineFinished(project: id, token: key.token, result: result))
+            XCTAssertNil(s.nativePaintGPUOwner)
+            XCTAssertEqual(s.engine.owner, .free)
+        }
+        var s = AppState.ready()
+        s.engine.owner = .held(key)
+        s.paint[id] = PaintJob(token: key.token + 1, state: .rendering, nativeTextureOnly: true)
+        XCTAssertNil(s.nativePaintGPUOwner)
+        s.paint[id] = PaintJob(token: key.token, state: .rendering, nativeTextureOnly: false)
+        XCTAssertNil(s.nativePaintGPUOwner, "legacy Paint retains its editor")
+    }
+
     /// Two projects race for the engine: strict FIFO, one owner at a time.
     func testFIFOAcrossShapeAndPaint() {
         var s = AppState.ready()
@@ -18,7 +67,7 @@ final class ReducerArbiterTests: XCTestCase {
         XCTAssertEqual(s.engine.owner, .held(aKey))
 
         // Paint B queues behind A — no second grant while A holds the engine.
-        _ = AppReducer.reduce(&s, .paintRequested(project: b, model: .paintSmall))
+        _ = AppReducer.reduce(&s, .paintRequested(project: b, model: .paintSMD))
         let bTok = s.paint[b]!.token
         let bKey = JobKey(kind: .paint, project: b, token: bTok)
         _ = AppReducer.reduce(&s, .paintStaged(project: b, token: bTok, error: nil))
@@ -51,7 +100,7 @@ final class ReducerArbiterTests: XCTestCase {
                 _ = AppReducer.reduce(&s, .shapeStaged(project: project, token: t, error: nil))
                 keys.append(JobKey(kind: .shape, project: project, token: t))
             } else {
-                _ = AppReducer.reduce(&s, .paintRequested(project: project, model: .paintSmall))
+                _ = AppReducer.reduce(&s, .paintRequested(project: project, model: .paintSMD))
                 let t = s.paint[project]!.token
                 _ = AppReducer.reduce(&s, .paintStaged(project: project, token: t, error: nil))
                 _ = AppReducer.reduce(&s, .paintUnwrapFinished(project: project, token: t, error: nil))

@@ -24,8 +24,6 @@ let manifest = try JSONDecoder().decode(Manifest.self, from: data)
 let slots: [(suffix: String, id: String, name: String, detail: String)] = [
     ("shape-small", ".shapeSmall", "Shape · Small", "Hunyuan3D 2mini · 0.6B · ~5 s per shape"),
     ("shape-large", ".shapeLarge", "Shape · Large", "Hunyuan3D 2.0 turbo · 1.1B distilled · ~17 s per shape"),
-    ("paint-small", ".paintSmall", "Paint · Small", "Color texture (SD2.1) · 2048 atlas"),
-    ("paint-large", ".paintLarge", "Paint · Large", "PBR texture (albedo + metallic-roughness) · 4096 atlas"),
 ]
 
 func grouped(_ n: Int64) -> String {

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "network_family": "trellis2",
+  "model_id": "microsoft/TRELLIS.2-4B",
+  "precision": "bfloat16",
+  "weights": "lora/lora.safetensors",
+  "sampler": {
+    "type": "flow_match_euler_student",
+    "student_sample_steps": 4,
+    "final_step_size_scale": 1.0,
+    "input_shape": [
+      32
+    ]
+  },
+  "noise_scheduler": {
+    "type": "trellis_flow",
+    "shift": 3.0,
+    "sigma_min": 1e-05,
+    "dynamic_shift": false,
+    "min_t": 0.0,
+    "max_t": 1.0
+  },
+  "base_model_revision": "af44b45f2e35a493886929c6d786e563ec68364d"
+}

@@ -73,6 +73,62 @@ final class DownloadManagerTests: XCTestCase {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? nil
     }
 
+    func testTrellisLinksVerifiedWeightsAndRemoveDoesNotDeleteSource() throws {
+        let bytes = payload(4096, seed: 12)
+        let cat = catalog(files: [("tex_flow_1024.gguf", bytes)])
+        let manager = makeManager(cat)
+        let folder = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appendingPathComponent("tex_flow_1024.gguf")
+        try bytes.write(to: source)
+        manager.importWeights(for: .paintTrellis, from: folder)
+        XCTAssertTrue(sink.wait { $0.contains(.importWeightsFinished(.paintTrellis, error: nil)) })
+        let link = manager.installDir(for: .paintTrellis).appendingPathComponent("tex_flow_1024.gguf")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), source.resolvingSymlinksInPath().path)
+        XCTAssertTrue(manager.isInstalledOnDisk(.paintTrellis))
+        manager.removeFiles(for: .paintTrellis)
+        XCTAssertFalse(manager.isInstalledOnDisk(.paintTrellis))
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+    }
+
+    func testTrellisRejectsWrongChecksumWithoutTouchingSource() throws {
+        let bytes = payload(4096, seed: 12)
+        let manager = makeManager(catalog(files: [("tex_flow_1024.gguf", bytes)], corrupt: ["tex_flow_1024.gguf"]))
+        let folder = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appendingPathComponent("tex_flow_1024.gguf")
+        try bytes.write(to: source)
+        manager.importWeights(for: .paintTrellis, from: folder)
+        XCTAssertTrue(sink.wait { events in events.contains { if case .importWeightsFinished(.paintTrellis, let error) = $0 { return error != nil }; return false } })
+        XCTAssertFalse(manager.isInstalledOnDisk(.paintTrellis))
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+    }
+
+    func testSMDReusesAuxiliarySourceAndOwnsStudentFile() throws {
+        let common = payload(4096, seed: 70), student = payload(8192, seed: 71)
+        let cat = catalog(files: [("dinov3.gguf", common), ("tex_flow_1024.gguf", student)])
+        let manager = makeManager(cat)
+        let folder = root.appendingPathComponent("source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let baseDir = manager.installDir(for: .paintTrellis)
+        try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        let aux = folder.appendingPathComponent("shared.gguf")
+        try common.write(to: aux)
+        try FileManager.default.createSymbolicLink(at: baseDir.appendingPathComponent("dinov3.gguf"), withDestinationURL: aux)
+        let flow = folder.appendingPathComponent("tex_flow_1024.gguf")
+        try student.write(to: flow)
+        manager.importWeights(for: .paintSMD, from: folder)
+        XCTAssertTrue(sink.wait { $0.contains(.importWeightsFinished(.paintSMD, error: nil)) })
+        let slot = manager.installDir(for: .paintSMD)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: slot.appendingPathComponent("dinov3.gguf").path), aux.path)
+        XCTAssertEqual(try Data(contentsOf: slot.appendingPathComponent("tex_flow_1024.gguf")), student)
+        try FileManager.default.removeItem(at: flow)
+        manager.removeFiles(for: .paintTrellis)
+        XCTAssertTrue(manager.isInstalledOnDisk(.paintSMD))
+        manager.removeFiles(for: .paintSMD)
+        XCTAssertEqual(try Data(contentsOf: aux), common)
+    }
+
     // MARK: full download + verify
 
     func testSequentialDownloadThenVerifyInstalls() throws {

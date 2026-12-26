@@ -1,0 +1,10 @@
+{
+  "format": "smd_lora",
+  "r": 128,
+  "lora_alpha": 128,
+  "base_model": "microsoft/TRELLIS.2-4B",
+  "saved_replacements": [],
+  "base_component": "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16",
+  "merge_precision": "bfloat16",
+  "delta_precision": "float32"
+}

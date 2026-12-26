@@ -1,0 +1,249 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -537,3 +537,10 @@
+ target_compile_options(modelr-test-visibility PRIVATE -UNDEBUG)
+ add_executable(modelr-test-multiview src/test_multiview.cpp src/trellis_args.cpp)
+ target_link_libraries(modelr-test-multiview PRIVATE trellis_core)
++
++# STEP5 isolated diagnostic programs, not part of Modelr.
++add_executable(smd-test-sampler src/test_smd_sampler.cpp)
++target_link_libraries(smd-test-sampler PRIVATE trellis_core)
++target_compile_options(smd-test-sampler PRIVATE -UNDEBUG)
++add_executable(smd-test-metal src/test_smd_metal.cpp)
++target_link_libraries(smd-test-metal PRIVATE trellis_core)
+--- a/include/flow_runner.h
++++ b/include/flow_runner.h
+@@ -25,6 +25,7 @@
+     float gi1               = 1.0f;
+     float rescale_t         = 1.0f;
+     float sigma_min         = 1e-5f;
++    bool  smd_student_bf16  = false;  // experimental texture-only, exact released grid/update
+ };
+ 
+ // One branch of the classifier-free guidance pair. `cond` is the cross-attention context that
+--- /dev/null
++++ b/include/smd_sampler.h
+@@ -0,0 +1,38 @@
++#pragma once
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <stdexcept>
++
++namespace trellis::smd {
++// Released SMD texture sampler (HF b5671808, texture/sampling.json).
++// Work in f32 containers but reproduce the student's BF16 casts and two
++// independently rounded arithmetic operations, without FMA contraction.
++inline float bf16(float x) {
++    if (!std::isfinite(x)) throw std::runtime_error("SMD: non-finite BF16 input");
++    uint32_t bits; std::memcpy(&bits, &x, sizeof(bits));
++    bits = (bits + 0x7fffu + ((bits >> 16) & 1u)) & 0xffff0000u;
++    float rounded; std::memcpy(&rounded, &bits, sizeof(rounded));
++    if (!std::isfinite(rounded)) throw std::runtime_error("SMD: BF16 overflow");
++    return rounded;
++}
++inline std::array<double,5> grid() {
++    std::array<double,5> ts{};
++    constexpr int n=4; constexpr double final=1.0, shift=3.0;
++    const double size=1.0/(n-1+final);
++    double raw=1.0;
++    for (int i=0;i<=n;++i) {
++        if(i==n) raw=0.0;
++        ts[i]=shift*raw/(1.0+(shift-1.0)*raw);
++        raw-=size*(i==n-1?final:1.0);
++    }
++    return ts;
++}
++inline float update(float x, float velocity, double dt) {
++    // In the release: state.feats + velocity.feats.to(bfloat16) * delta.to(bfloat16)
++    const float v=bf16(velocity), d=bf16(static_cast<float>(dt));
++    const float product=bf16(v*d);
++    return bf16(x+product);
++}
++} // namespace trellis::smd
+--- a/src/flow_runner.cpp
++++ b/src/flow_runner.cpp
+@@ -1,4 +1,5 @@
+ #include "flow_runner.h"
++#include "smd_sampler.h"
+ #include "trellis_model.h"
+ #include "trellis_debug.h"
+ #include "trellis_sched.h"
+@@ -254,10 +255,19 @@
+                                      std::vector<std::vector<float>>* trace, int n_views,
+                                      const StepVelocity& velocity) {
+     const size_t Nst = sample.size();
++    const auto student_grid = smd::grid();
++    if (sp.smd_student_bf16) {
++        if (sp.steps != 4 || sp.rescale_t != 3.0f || sp.guidance_strength != 1.0f || sp.guidance_rescale != 0.0f || sp.sigma_min != 1e-5f)
++            throw std::runtime_error("SMD: sampler does not match released texture configuration");
++        for (auto& x : sample) x=smd::bf16(x);
++        printf("      [SMD] student Euler BF16, raw final scale=1, shift=3, CFG off; sigma grid:");
++        for (double t: student_grid) printf(" %.9g",t);
++        printf("\n");
++    }
+     std::vector<float> ts(sp.steps + 1);
+     for (int i = 0; i <= sp.steps; ++i) {
+         float t = 1.0f - (float)i / sp.steps;
+-        ts[i] = sp.rescale_t * t / (1.0f + (sp.rescale_t - 1.0f) * t);
++        ts[i] = sp.smd_student_bf16 ? static_cast<float>(student_grid[i]) : sp.rescale_t * t / (1.0f + (sp.rescale_t - 1.0f) * t);
+     }
+     std::vector<float> pred(Nst);
+     static const bool dbg_step = std::getenv("TRELLIS_DBG_STEP") != nullptr;
+@@ -292,8 +302,12 @@
+         velocity(sample, t, gs, pred, n_fwd);
+         // Safety net: never integrate a non-finite velocity (one poisoned tap would spread to the
+         // whole latent on the next attention). A no-op when everything is finite.
+-        if (!no_fix) for (size_t k = 0; k < Nst; ++k) if (!std::isfinite(pred[k])) pred[k] = 0.0f;
+-        for (size_t k = 0; k < Nst; ++k) sample[k] -= (t - tprev) * pred[k];
++        if (sp.smd_student_bf16) {
++            for (size_t k = 0; k < Nst; ++k) sample[k] = smd::update(sample[k], pred[k], student_grid[i+1]-student_grid[i]);
++        } else {
++            if (!no_fix) for (size_t k = 0; k < Nst; ++k) if (!std::isfinite(pred[k])) pred[k] = 0.0f;
++            for (size_t k = 0; k < Nst; ++k) sample[k] -= (t - tprev) * pred[k];
++        }
+         progress(i + 1);
+         if (dbg_step) { size_t pb, sb; double pm, sm2; fstats(pred, pb, pm); fstats(sample, sb, sm2);
+             if (tty) printf("\n");
+@@ -342,7 +356,11 @@
+                 guided_velocity(fwd, x, t, gs, mv.cond[(size_t)v], mv.neg, sp,
+                                 need_neg ? &neg : nullptr, view_pred, nullptr, n_fwd);
+                 // Per-view safety net, so one bad view cannot poison the blend.
+-                if (!no_fix) for (float& p : view_pred) if (!std::isfinite(p)) p = 0.0f;
++                if (sp.smd_student_bf16) {
++                    // Each released student velocity is BF16. Blend the same validated
++                    // visibility weights in F32, then the student update rounds the blend.
++                    for (auto& p : view_pred) p = smd::bf16(p);
++                } else if (!no_fix) for (float& p : view_pred) if (!std::isfinite(p)) p = 0.0f;
+                 const float* w = mv.weights + (size_t)v * N;
+                 for (size_t n = 0; n < N; ++n) {
+                     const float wn = w[n];
+--- a/src/trellis_cli.cpp
++++ b/src/trellis_cli.cpp
+@@ -16,6 +16,7 @@
+ #include "shape_encoder.h"
+ #include "direct3d_geom.h"
+ #include "direct3d_dit.h"
++#include "smd_sampler.h"
+ #include "gguf.h"   // flow_model_resolution: read a flow's config without loading its weights
+ #include "ss_decoder.h"
+ #include "shape_decoder.h"
+@@ -591,6 +592,24 @@
+         {
+             const std::string tflow = M + (tres == 1024 ? "/tex_flow_1024.gguf" : "/tex_flow_512.gguf");
+             trellis::Model m = trellis::Model::load(tflow, gpu);
++            // Deliberately isolated opt-in for the SMD texture student. Reject accidental
++            // use of a student checkpoint with the ordinary 12-step sampler (or vice versa).
++            const bool smd_mode = std::getenv("TRELLIS_SMD_STUDENT") != nullptr;
++            const int64_t smd_k=gguf_find_key(m.gguf,"smd.student_steps");
++            if (smd_mode != (smd_k>=0)) throw std::runtime_error("SMD: checkpoint/sampler mismatch");
++            if(smd_mode) {
++                const int64_t rk=gguf_find_key(m.gguf,"smd.release_revision");
++                const int64_t ak=gguf_find_key(m.gguf,"smd.adapter_sha256");
++                if (gguf_get_val_u32(m.gguf,smd_k)!=4 || rk<0 || ak<0 ||
++                    std::string(gguf_get_val_str(m.gguf,rk))!="b56718082a05d18df01dc34c2b6e88189c5d5c74" ||
++                    std::string(gguf_get_val_str(m.gguf,ak))!="3eade256f2866a5b8c736a6d012b84479f929b0b90c540861bb4849fabd2ff9a" ||
++                    cfg.steps!=4 || tres!=1024 || cfg.tex!=2048 || (views.size()!=4 && views.size()!=6) || !(cfg.mv_stages&4u) || !std::getenv("TRELLIS_STEP2_VISIBILITY") || !std::getenv("TRELLIS_DUMP_POST"))
++                    throw std::runtime_error("SMD: require pinned texture-only student, 4 steps, four or six views, 1024 and shape visibility");
++                for(auto& x:slat_norm) x=trellis::smd::bf16(x);
++                for(auto& x:cond) x=trellis::smd::bf16(x);
++                for(auto& c:more_cond) for(auto& x:c) x=trellis::smd::bf16(x);
++                printf("      [SMD] verified pinned texture adapter metadata; BF16 conditioning; no Shape student\n");
++            }
+             trellis::DiTParams p; p.in_ch = 64; p.out_ch = 32; p.d_cond = 1024; p.cast_f32 = F32;
+             trellis::DitRunner* run = trellis::make_sparse_runner(m, p, out_enc.coords, Lc);
+             trellis::FlowFwd fwd = [&](const vector<float>& st, float ts, const trellis::FlowCond& c) {
+@@ -602,6 +621,7 @@
+                 return run->forward(x64, ts, c);
+             };
+             trellis::SamplerParams sp; sp.steps = (cfg.steps > 0 ? cfg.steps : 12); sp.guidance_strength = 1.0f; sp.guidance_rescale = 0.0f; sp.gi0 = 0.6f; sp.gi1 = 0.9f; sp.rescale_t = 3.0f;
++            sp.smd_student_bf16 = smd_mode;
+             if (views.size()>1 && (cfg.mv_stages & 4u)) {
+                 if (more_cond.size()+1!=views.size()) throw std::runtime_error("view condition count mismatch");
+                 const int rr=blend.ref_norm()?flow_model_resolution(tflow):0;
+--- /dev/null
++++ b/src/test_smd_sampler.cpp
+@@ -0,0 +1,53 @@
++#include "flow_runner.h"
++#include "smd_sampler.h"
++#include "ggml.h"
++#include <cassert>
++#include <cmath>
++#include <cstdio>
++#include <limits>
++#include <vector>
++using namespace trellis;
++static float ref_bf(float x) { return ggml_bf16_to_fp32(ggml_fp32_to_bf16(x)); }
++static float fake(float x,float ts,float c) { return (x*0.125f+ts/1024.f)+c/16.f; }
++int main() {
++    const auto grid=smd::grid();
++    const double golden[]{1.,.9,.75,.5,0.};
++    const float expected_dt[]{-0.10009765625f,-0.150390625f,-.25f,-.5f};
++    for(int i=0;i<5;i++) assert(std::fabs(grid[i]-golden[i])<1e-14);
++    for(int i=0;i<4;i++) assert(smd::bf16(float(grid[i+1]-grid[i]))==expected_dt[i]);
++    for (unsigned i=1;i<20000;i++) {
++        const float x=std::sin(float(i))*1000.f/float(i);
++        assert(smd::bf16(x)==ref_bf(x));
++    }
++    const std::vector<float> noise{.12345f,-.98765f,.35f,1.79f,-2.36f,.001f};
++    const float conds[]{.25f,-.5f,.75f,1.f,-1.f,1.5f}, neg=-9999.f;
++    const float weights[]{.25f,.125f,.125f, .125f,.25f,.125f, .125f,.125f,.25f, .25f,.125f,.125f, .125f,.25f,.125f, .125f,.125f,.25f};
++    MultiViewCond mv;for(const auto& c:conds)mv.cond.emplace_back(&c);mv.neg=FlowCond(&neg);mv.weights=weights;mv.n_tok=3;
++    SamplerParams sp;sp.steps=4;sp.rescale_t=3;sp.guidance_strength=1;sp.smd_student_bf16=true;
++    int calls=0;
++    FlowFwd f=[&](const std::vector<float>& x,float t,const FlowCond& c){
++        assert(c.cond!=&neg);assert(t==float(golden[calls/6]*1000.));++calls;
++        auto out=x;for(auto& v:out){assert(v==ref_bf(v));v=fake(v,t,*c.cond);}return out;
++    };
++    std::vector<std::vector<float>> trace;
++    const auto actual=sample_flow_mv(f,noise,mv,sp,&trace);assert(calls==24&&trace.size()==4);
++    auto state=noise;for(auto& v:state)v=ref_bf(v);
++    for(int step=0;step<4;step++) {
++        for(size_t k=0;k<state.size();k++){
++            float vel=0;for(int v=0;v<6;v++)vel+=ref_bf(fake(state[k],float(golden[step]*1000.),conds[v]))*weights[v*3+k/2];
++            // ggml's independent BF16 conversion, no use of smd::update.
++            const float prod=ref_bf(ref_bf(vel)*expected_dt[step]);
++            state[k]=ref_bf(state[k]+prod);
++            assert(state[k]==trace[step][k]);
++        }
++        printf("SMD test step %d, t %.9g, dt BF16 %.9g: exact trace\n",step+1,golden[step],expected_dt[step]);
++    }
++    assert(actual==state);
++    calls=0;FlowFwd f1=[&](const std::vector<float>& x,float t,const FlowCond& c){assert(c.cond!=&neg);assert(t==float(golden[calls]*1000.));++calls;auto out=x;for(auto& v:out)v=fake(v,t,*c.cond);return out;};
++    trace.clear();sample_flow(f1,noise,FlowCond(&conds[0]),FlowCond(&neg),sp,&trace);assert(calls==4);
++    state=noise;for(auto& v:state)v=ref_bf(v);for(int step=0;step<4;step++)for(size_t k=0;k<state.size();k++){
++        state[k]=ref_bf(state[k]+ref_bf(ref_bf(fake(state[k],float(golden[step]*1000.),conds[0]))*expected_dt[step]));assert(state[k]==trace[step][k]);}
++    bool threw=false;sp.steps=12;try {sample_flow(f1,noise,FlowCond(&conds[0]),FlowCond(&neg),sp);}catch(const std::runtime_error&){threw=true;}assert(threw);
++    threw=false;try{smd::bf16(std::numeric_limits<float>::quiet_NaN());}catch(const std::runtime_error&){threw=true;}assert(threw);
++    puts("SMD sampler: 4-step student exact BF16 traces (GGML reference), 24/4 forwards, no CFG, invalid config rejected: PASS");
++}
+--- /dev/null
++++ b/src/test_smd_metal.cpp
+@@ -0,0 +1,26 @@
++#include "trellis_model.h"
++#include "trellis_args.h"
++#include "flow_runner.h"
++#include "smd_sampler.h"
++#include "ggml.h"
++#include <cstdio>
++#include <cmath>
++#include <memory>
++#include <chrono>
++#include <vector>
++#include <stdexcept>
++int main(int argc,char** argv){
++ if(argc!=4){fprintf(stderr,"usage: %s <student.gguf> MTL|CPU <output.f32>\n",argv[0]);return 2;}
++ using namespace trellis;
++ const bool metal=std::string(argv[2])=="MTL";g_backend=metal?"MTL":"CPU";g_require_gpu=metal;
++ // A small synthetic tensor probe only; six authentic image views are tested in the real case next.
++ constexpr int N=256,Lc=256;std::vector<std::array<int,3>> coords(N);
++ for(int n=0;n<N;n++)coords[n]={n%16,(n/16)%16,3+(n%7)};
++ std::vector<float> x(N*64),cond(Lc*1024);for(size_t i=0;i<x.size();i++)x[i]=smd::bf16(.7f*std::sin(.017f*i));for(size_t i=0;i<cond.size();i++)cond[i]=smd::bf16(.6f*std::sin(.0013f*i));
++ Model m=Model::load(argv[1],metal?0:-1);if(metal&&!m.on_gpu)throw std::runtime_error("unexpected non-GPU backend");
++ DiTParams p;p.in_ch=64;p.out_ch=32;p.d_cond=1024;
++ auto run=std::unique_ptr<DitRunner>(make_sparse_runner(m,p,coords,Lc));
++ auto start=std::chrono::steady_clock::now();auto v=run->forward(x,900.0f,FlowCond(cond.data()));double sum=0,sq=0,maxv=0;for(auto a:v){if(!std::isfinite(a))throw std::runtime_error("nonfinite output");sum+=a;sq+=double(a)*a;maxv=std::max(maxv,double(std::abs(a)));}
++ printf("SMD synthetic %s graph N=%d Lc=%d, %zu finite values mean %.7f rms %.7f max %.7f, %.3f s\n",argv[2],N,Lc,v.size(),sum/v.size(),sqrt(sq/v.size()),maxv,std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count());
++ FILE* out=fopen(argv[3],"wb");if(!out)return 2;if(fwrite(v.data(),sizeof(float),v.size(),out)!=v.size())return 2;fclose(out);run.reset();m.free();return 0;
++}

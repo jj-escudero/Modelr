@@ -65,6 +65,9 @@ struct ProjectDetailView: View {
             .animation(.easeInOut(duration: 0.25), value: paintMode)
         }
         .navigationTitle(project.name)
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ModelrSmokePaintSettings"))) { _ in
+            if ProcessInfo.processInfo.environment["MODELR_UI_SMOKE"] == "1" { showPaintSettings = true }
+        }
         .toolbar {
             if isEditingMask { editToolbar } else { normalToolbar }
         }
@@ -79,13 +82,7 @@ struct ProjectDetailView: View {
     }
 
     private var imagePane: some View {
-        Group {
-            if project.isImportedMesh || project.shapeModel == .multiview {
-                multiviewPane
-            } else {
-                singleImagePane
-            }
-        }
+        multiviewPane
     }
 
     private var multiviewPane: some View {
@@ -93,12 +90,12 @@ struct ProjectDetailView: View {
             HStack {
                 Text(project.isImportedMesh ? "Texture references" : "Multiview references").font(.headline)
                 Spacer()
-                Text(project.isImportedMesh ? "Front required · others optional" : "4 required · 2 optional for Paint").font(.caption).foregroundStyle(.secondary)
+                Text(project.isImportedMesh ? "Front required · others optional" : (project.shapeModel == .large ? "Large: front only · other views for Paint" : "Front required · sides optional · top/bottom Paint only")).font(.caption).foregroundStyle(.secondary)
             }.padding(.horizontal, 18).padding(.top, 14)
             Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { multiviewSlot("Front", key: "front"); multiviewSlot("Left", key: "left") }
-                GridRow { multiviewSlot("Back", key: "back"); multiviewSlot("Right", key: "right") }
-                GridRow { multiviewSlot("Top · optional", key: "top"); multiviewSlot("Bottom · optional", key: "bottom") }
+                GridRow { multiviewSlot("Front · required", key: "front"); multiviewSlot("Left · optional", key: "left") }
+                GridRow { multiviewSlot("Back · optional", key: "back"); multiviewSlot("Right · optional", key: "right") }
+                GridRow { multiviewSlot("Top · Paint only", key: "top"); multiviewSlot("Bottom · Paint only", key: "bottom") }
             }
         }
     }
@@ -108,13 +105,28 @@ struct ProjectDetailView: View {
             HStack {
                 Text(title).font(.caption.weight(.medium))
                 Spacer()
-                if (["top", "bottom"].contains(key) || (project.isImportedMesh && key != "front")), store.multiviewURL(key, for: project) != nil {
+                if key == "front", store.imageURL(for: project) != nil {
+                    if !project.removeBackground {
+                        Button { store.setRemoveBackground(true, for: project.id) } label: {
+                            Image(systemName: "person.crop.rectangle.badge.xmark")
+                        }.buttonStyle(.borderless).help("Remove background")
+                    } else {
+                        Button {
+                            if let (original, mask) = store.maskEditingInputs(for: project.id) {
+                                editorInputs = MaskEditorInputs(original: original, mask: mask)
+                            }
+                        } label: {
+                            Image(systemName: "paintbrush.pointed")
+                        }.buttonStyle(.borderless).help("Touch up background removal")
+                    }
+                }
+                if key != "front", store.multiviewURL(key, for: project) != nil {
                     Button { store.clearMultiviewImage(key, for: project.id) } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                     }.buttonStyle(.borderless).help("Remove optional view")
                 }
             }.padding(.horizontal, 10)
-            .help(["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh ? "Texture reference (front required)" : "Required for geometry and texture"))
+            .help(key == "front" ? "Front reference required for Shape and Paint." : (["top", "bottom"].contains(key) ? "Optional texture-only orthographic view; front toward the bottom edge." : (project.isImportedMesh || project.shapeModel == .large ? "Optional reference for Paint; all cardinal views are required to paint." : "Optional for Multiview Shape; required for Paint.")))
             ImageDropView(imageURL: key == "front" ? store.imageURL(for: project) : store.multiviewURL(key, for: project),
                           reloadKey: store.inputVersion(project.id), compact: true) { dropped in
                 if key == "front" {
@@ -179,15 +191,20 @@ struct ProjectDetailView: View {
         .animation(.snappy(duration: 0.2), value: project.removeBackground)
     }
 
-    /// The paint process: the streaming 6-view grid while generating, then the
+    /// The paint process: native progress while generating, then the
     /// interactive textured mesh once baked.
     private var paintPane: some View {
         ZStack {
             if paintJob.isRunning {
-                if let grid = runtime.paintViewPreviews[project.id] {
-                    StreamImage(url: grid)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(16)
+                if runtime.state.paint[project.id]?.nativeTextureOnly == true {
+                    // Native TRELLIS does not emit a denoised image grid. Avoid a
+                    // continuously animated Canvas competing with Metal inference.
+                    VStack(spacing: 10) {
+                        Image(systemName: "cpu")
+                            .font(.system(size: 38, weight: .light)).foregroundStyle(.secondary)
+                        Text("TRELLIS.2 · Local Metal").font(.caption.weight(.medium))
+                        Text("Texture field → fixed UV atlas").font(.caption2).foregroundStyle(.secondary)
+                    }
                 } else {
                     PointCloud().frame(width: 130, height: 130)
                 }
@@ -196,7 +213,7 @@ struct ProjectDetailView: View {
             }
             paintStatusOverlay
             exportOverlay(meshURL: paintExportSource?.mesh, texture: paintExportSource?.texture,
-                          metallicRoughness: paintExportSource?.mr)
+                          metallicRoughness: paintExportSource?.mr, normal: paintExportSource?.normal)
         }
     }
 
@@ -208,11 +225,11 @@ struct ProjectDetailView: View {
 
     /// The textured mesh + maps to export from the paint viewport (nil while painting).
     /// `mr` is set only for a PBR version → the GLB carries both textures.
-    private var paintExportSource: (mesh: URL, texture: URL, mr: URL?)? {
+    private var paintExportSource: (mesh: URL, texture: URL, mr: URL?, normal: URL?)? {
         guard !paintJob.isRunning else { return nil }
         switch texturedContent {
-        case .pbrMesh(let mesh, let albedo, let mr)?: return (mesh, albedo, mr)
-        case .texturedMesh(let mesh, let tex)?:       return (mesh, tex, nil)
+        case .pbrMesh(let mesh, let albedo, let mr, let normal)?: return (mesh, albedo, mr, normal)
+        case .texturedMesh(let mesh, let tex)?:       return (mesh, tex, nil, nil)
         default:                                      return nil
         }
     }
@@ -229,11 +246,22 @@ struct ProjectDetailView: View {
                         retry: { runtime.requestPaint(project.id) },
                         dismiss: { runtime.dispatch(.paintFailureDismissed(project: project.id)) })
         case .denoising(let k, let n):
-            statusPill("Denoising", detail: n > 0 ? "\(k)/\(n)" : nil,
-                       fraction: runtime.state.paint[project.id]?.fraction)
+            statusPill(runtime.state.paint[project.id]?.nativeTextureOnly == true ? "TRELLIS · Denoising" : "Denoising",
+                       detail: n > 0 ? "\(k)/\(n)" : nil, fraction: runtime.state.paint[project.id]?.fraction)
         default:
-            statusPill(AppReducer.paintStageLabel(paintJob), detail: nil,
-                       fraction: runtime.state.paint[project.id]?.fraction)
+            let native = runtime.state.paint[project.id]?.nativeTextureOnly == true
+            let label: String = {
+                if native {
+                    switch paintJob {
+                    case .rendering: return "Encoding Shape & references"
+                    case .decoding: return "Decoding PBR field"
+                    case .baking: return "Baking UV atlas"
+                    default: break
+                    }
+                }
+                return AppReducer.paintStageLabel(paintJob)
+            }()
+            statusPill(label, detail: nil, fraction: runtime.state.paint[project.id]?.fraction)
         }
     }
 
@@ -398,8 +426,8 @@ struct ProjectDetailView: View {
 
     /// Paint config summary for the toolbar (model + chosen texture quality).
     private var paintLabel: String {
-        let quality = project.paintAdvanced ? "Custom" : project.paintQuality.label
-        return "\(project.paintModel.label) · \(quality)"
+        "\(project.paintModel.label) · \(project.paintModel.steps) steps"
+
     }
 
     private var paintPink: Color { Color(red: 0.90, green: 0.25, blue: 0.85) }
@@ -421,10 +449,10 @@ struct ProjectDetailView: View {
                     .help("Install the selected shape and, for automatic texturing, paint models")
                     .disabled(paintJob.isRunning)
             } else if project.generations.isEmpty {
-                actionPill(project.autoPaint ? "Generate + Paint" : "Generate", "play.fill", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                actionPill(project.autoPaint && project.shapeModel == .multiview && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) ? "Generate + Paint" : "Generate", "play.fill", fill: shapeBlue) { runtime.requestGenerate(project.id) }
                     .disabled(paintJob.isRunning)
             } else {
-                actionPill(project.autoPaint ? "Generate + Paint" : "Regenerate", "arrow.clockwise", fill: shapeBlue) { runtime.requestGenerate(project.id) }
+                actionPill(project.autoPaint && project.shapeModel == .multiview && ["left", "back", "right"].allSatisfy({ store.multiviewURL($0, for: project) != nil }) ? "Generate + Paint" : "Regenerate", "arrow.clockwise", fill: shapeBlue) { runtime.requestGenerate(project.id) }
                     .disabled(paintJob.isRunning)
             }
         }
@@ -433,10 +461,10 @@ struct ProjectDetailView: View {
     @ViewBuilder
     private var paintActionButton: some View {
         if paintJob.isRunning {
-            // §4.5 allows cancel only from Rendering/Denoising.
+            // Native subprocess can also be cancelled while loading, decoding or baking.
             actionPill("Stop", "stop.fill", fill: .red) { runtime.cancelPaint(project.id) }
-                .disabled(!paintJob.isCancellable)
-                .opacity(paintJob.isCancellable ? 1 : 0.45)
+                .disabled(runtime.state.paint[project.id]?.isCancellable != true)
+                .opacity(runtime.state.paint[project.id]?.isCancellable == true ? 1 : 0.45)
         } else if !anyPaintModelInstalled {
             actionPill("Get Models", "arrow.down.circle", fill: .gray) { runtime.showModelManager() }
                 .help("Install a paint model to texture")
@@ -517,7 +545,7 @@ struct ProjectDetailView: View {
     /// A floating export menu in the top-right of a viewport. Renders only when there's
     /// a finished mesh to export. `texture` non-nil ⇒ GLB/OBJ embed the painted texture.
     @ViewBuilder
-    private func exportOverlay(meshURL: URL?, texture: URL?, metallicRoughness: URL? = nil) -> some View {
+    private func exportOverlay(meshURL: URL?, texture: URL?, metallicRoughness: URL? = nil, normal: URL? = nil) -> some View {
         if let meshURL {
             VStack {
                 HStack {
@@ -528,11 +556,30 @@ struct ProjectDetailView: View {
                             .background(.regularMaterial, in: Capsule())
                     }
                     Spacer()
+                    if metallicRoughness != nil, let gen = project.currentGeneration {
+                        Menu {
+                            Button(normal == nil ? "Attach normal map…" : "Replace normal map…") {
+                                let panel = NSOpenPanel()
+                                panel.allowedContentTypes = [.png]
+                                panel.allowsMultipleSelection = false
+                                if panel.runModal() == .OK, let url = panel.url {
+                                    do { try store.setNormalMap(url, generation: gen.id, for: project.id) }
+                                    catch { NSAlert(error: error).runModal() }
+                                }
+                            }
+                            if normal != nil {
+                                Button("Remove normal map", role: .destructive) {
+                                    try? store.setNormalMap(nil, generation: gen.id, for: project.id)
+                                }
+                            }
+                        } label: { Image(systemName: "square.stack.3d.up") }
+                        .help("Optional tangent-space normal PNG")
+                    }
                     Menu {
                         ForEach(MeshExportFormat.allCases) { fmt in
                             Button {
                                 startExport(meshURL: meshURL, texture: texture,
-                                            metallicRoughness: metallicRoughness, format: fmt)
+                                            metallicRoughness: metallicRoughness, normal: normal, format: fmt)
                             } label: {
                                 Label(fmt.menuTitle, systemImage: fmt.icon)
                             }
@@ -557,7 +604,7 @@ struct ProjectDetailView: View {
         }
     }
 
-    private func startExport(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil,
+    private func startExport(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil, normal: URL? = nil,
                              format: MeshExportFormat) {
         let panel = NSSavePanel()
         let safe = project.name
@@ -574,7 +621,7 @@ struct ProjectDetailView: View {
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try MeshExporter.export(meshURL: meshURL, texture: texture,
-                                            metallicRoughness: metallicRoughness,
+                                            metallicRoughness: metallicRoughness, normal: normal,
                                             format: format, to: dest)
                     DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
                 } catch {
@@ -742,25 +789,5 @@ private struct FailurePill: View {
         if let seed { lines.append("Seed: \(seed)") }
         lines.append("Message: \(message)")
         return lines.joined(separator: "\n")
-    }
-}
-
-/// Loads an image from a (changing) URL, decoding only when the path changes — used
-/// for the streaming paint view-grid so frequent status re-renders don't re-decode.
-private struct StreamImage: View {
-    let url: URL
-    @State private var image: NSImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(nsImage: image).resizable().scaledToFit()
-            } else {
-                ProgressView()
-            }
-        }
-        .task(id: url.path) {
-            image = (try? Data(contentsOf: url)).flatMap(NSImage.init(data:))
-        }
     }
 }
