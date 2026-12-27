@@ -15,7 +15,7 @@ struct PaintSettingsPopover: View {
                 .pickerStyle(.segmented).labelsHidden()
                 Text(project.paintModel.detail + " · local Metal · 1024 / 2048 PBR")
                     .font(.caption).foregroundStyle(.secondary)
-                Text("Uses four authentic cardinal references, plus top and bottom when available. Visibility is automatic. Existing UVs and geometry are preserved; an untextured Shape gets one UV unwrap.")
+                Text("Uses four authentic cardinal references, plus top and bottom when available. Visibility is automatic. Every Paint creates a new UV atlas and textures from the original Shape. Geometry and previous versions are preserved.")
                     .font(.caption2).foregroundStyle(.secondary)
                 seedRow(project)
             }

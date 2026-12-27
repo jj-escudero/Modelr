@@ -44,23 +44,20 @@ enum TrellisEngine {
         func url(_ name: String) -> URL { work.appendingPathComponent(name) }
         func checkCancel() throws { if run.cancelled { throw CancellationError() } }
         try checkCancel()
-        onProgress("Rendering fixed mesh / UVs", nil)
+        onProgress("Unwrapping fresh UV atlas from Shape", nil)
         let condition = url("shape.glb"), receiver = url("receiver.glb")
         try MeshExporter.export(meshURL: staged.shapeMesh, texture: nil, format: .glb, to: condition)
         // The GLB exporter needs a PNG to emit UVs. It is not consumed by the
         // native baker; never shipped as a result.
         let placeholder = url("placeholder.png")
         try png(Data([255, 255, 255, 255]), size: 1, baseColor: true, to: placeholder)
-        if let existing = staged.receiverMesh {
-            // No recomputation of normals, UVs, positions or indices.
-            try fm.copyItem(at: existing, to: staged.outMesh)
-        } else {
-            try UVReceiver.makeReceiver(source: staged.shapeMesh, uv: staged.preservedUV, to: staged.outMesh)
-        }
+        // Always unwrap the original Shape into this run's unique receiver.
+        // No previous Paint mesh, UVs, normal map or field is an input.
+        try UVReceiver.makeReceiver(source: staged.shapeMesh, to: staged.outMesh)
         let source = try MeshExporter.read(meshURL: staged.shapeMesh, textureURL: nil)
         let target = try MeshExporter.read(meshURL: staged.outMesh, textureURL: placeholder)
-        guard TrellisContract.sameSurface(source, target) else {
-            throw TrellisContract.failure("The selected UV receiver does not match the saved Shape. Select the original Shape to create a fresh atlas.")
+        guard TrellisContract.sameOrderedSurface(source, target) else {
+            throw TrellisContract.failure("The new UV receiver does not preserve the original Shape positions, triangle order and normals.")
         }
         try MeshExporter.export(meshURL: staged.outMesh, texture: placeholder, format: .glb, to: receiver)
         try checkCancel()
@@ -97,7 +94,7 @@ enum TrellisEngine {
             throw TrellisContract.failure("TRELLIS did not produce the pre-remesh texture field.")
         }
         try checkCancel()
-        onProgress("Baking existing UVs", 0.94)
+        onProgress("Baking new UV atlas", 0.94)
         try process(runtime.appendingPathComponent("preset-baker"),
                     args: [condition.path, receiver.path, field.path, "2048", prefix.path],
                     environment: environment, log: url("bake.log"), run: run) { _ in }
@@ -105,7 +102,7 @@ enum TrellisEngine {
         let audit = try JSONSerialization.jsonObject(with: Data(contentsOf: url("baked-audit.json"))) as? [String: Any]
         guard let covered = audit?["covered"] as? Int, covered > 0,
               let missing = audit?["missing"] as? Int, missing == 0 else {
-            throw TrellisContract.failure("TRELLIS could not fully cover the existing UV atlas.")
+            throw TrellisContract.failure("TRELLIS could not fully cover the new UV atlas.")
         }
         for (src, dst) in [(url("baked-base.png"), staged.outTexture), (url("baked-mr.png"), staged.outMR)] {
             guard let source = CGImageSourceCreateWithURL(src as CFURL, nil),

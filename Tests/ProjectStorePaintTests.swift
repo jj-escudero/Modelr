@@ -53,13 +53,9 @@ final class ProjectStorePaintTests: XCTestCase {
     }
 
     private func writeMaps(_ staged: ProjectStore.StagedPaintRun, mr: Bool) throws {
-        let shape = try Data(contentsOf: staged.shapeMesh)
-        var painted = shape.dropLast(12)
-        painted.append(Data(repeating: 0, count: 24))
-        painted.append(shape.suffix(12))
-        try painted.write(to: staged.outMesh)
-        try Data(repeating: 2, count: 64).write(to: staged.outTexture)
-        if mr { try Data(repeating: 3, count: 64).write(to: staged.outMR) }
+        try UVReceiver.makeReceiver(source: staged.shapeMesh, to: staged.outMesh)
+        try Self.tinyPNG.write(to: staged.outTexture)
+        if mr { try Self.tinyPNG.write(to: staged.outMR) }
     }
 
     func testBothPaintEnginesHaveFixedContractAndLegacyDefaultsToQuality() throws {
@@ -100,25 +96,22 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertThrowsError(try store.stagePaintRun(for: p.id))
         for view in ["left","back","right"] { store.setMultiviewImage(fromURL: image, view: view, for: p.id) }
         let first = try store.stagePaintRun(for: p.id)
-        XCTAssertNotNil(first.preservedUV)
+        let archivedUV = try XCTUnwrap(first.source.importedUVFileName)
+        let uvURL = first.shapeMesh.deletingLastPathComponent().appendingPathComponent(archivedUV)
+        let originalUV = try Data(contentsOf: uvURL)
         XCTAssertNil(first.triangleLimit)
         XCTAssertEqual(Set(first.referenceViews.keys), ["front","left","back","right"])
         XCTAssertTrue(first.source.isImported)
         XCTAssertEqual(first.source.triangleCountRaw, 1)
         let firstInput = first.image
         store.setMultiviewImage(fromURL: image, view: "top", for: p.id)
-        // A real binary tmesh fixture, preserving the original face count.
-        let original = try Data(contentsOf: first.shapeMesh)
-        var painted = original.prefix(8 + 3*24)
-        painted.append(try Data(contentsOf: XCTUnwrap(first.preservedUV)))
-        painted.append(original.suffix(12))
-        try painted.write(to: first.outMesh)
-        try Self.tinyPNG.write(to: first.outTexture)
-        try Self.tinyPNG.write(to: first.outMR)
+        // A fresh xatlas atlas, not the imported UV sidecar.
+        try writeMaps(first, mr: true)
         XCTAssertNil(store.commitPaintRun(first))
         let paint = try XCTUnwrap(store.project(p.id)?.currentGeneration)
         XCTAssertEqual(paint.inputFileName, firstInput.lastPathComponent)
-        XCTAssertEqual(paint.paintPreservedUVRaw, true)
+        XCTAssertEqual(paint.paintPreservedUVRaw, false)
+        XCTAssertEqual(try Data(contentsOf: uvURL), originalUV)
         XCTAssertTrue(FileManager.default.fileExists(atPath: firstInput.path))
 
         let reloaded = ProjectStore(rootDir: root)
@@ -181,6 +174,85 @@ final class ProjectStorePaintTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: run.mesh.path))
     }
 
+    /// Repaint from old atlas data deliberately different from the source.
+    /// Both engines use identical fresh receiver preparation and independent
+    /// output paths; attaching a manual normal to A never affects B.
+    func testRepaintStartsFromOriginalShapeForBothEngines() throws {
+        for engine in PaintModel.allCases {
+            let id = try makeShape()
+            let a = try stagePaint(id, model: engine, seed: 3241599167)
+            let shape = try Data(contentsOf: a.shapeMesh)
+            try writeMaps(a, mr: true)
+            let expected = try Data(contentsOf: a.outMesh)
+            XCTAssertNil(store.commitPaintRun(a))
+            let gen = try XCTUnwrap(store.project(id)?.currentGeneration)
+            let normal = root.appendingPathComponent("manual.png")
+            try Self.tinyPNG.write(to: normal)
+            try store.setNormalMap(normal, generation: gen.id, for: id)
+            let storedNormal = try XCTUnwrap(store.project(id)?.currentGeneration?.paintedNormalFileName)
+            let normalURL = a.shapeMesh.deletingLastPathComponent().appendingPathComponent(storedNormal)
+            // Mimic a historical Paint whose seam normals/UVs are not the
+            // original Shape. Keep that file unchanged across the new paint.
+            var old = expected
+            let n = Int(old.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+            func replaceFloat(_ value: Float, at offset: Int) {
+                var bits = value.bitPattern.littleEndian
+                withUnsafeBytes(of: &bits) { old.replaceSubrange(offset..<offset+4, with: $0) }
+            }
+            replaceFloat(0.125, at: 8+n*12)
+            replaceFloat(0.375, at: 8+n*24)
+            try old.write(to: a.outMesh)
+            let historical = try [a.outMesh, a.outTexture, a.outMR, normalURL].map { ($0, try Data(contentsOf: $0)) }
+
+            let b = try stagePaint(id, model: engine, seed: 3241599167)
+            XCTAssertEqual(b.source.id, a.source.id)
+            XCTAssertEqual(b.shapeMesh, a.shapeMesh)
+            XCTAssertEqual(b.settings.model, engine)
+            XCTAssertEqual(b.seed, a.seed)
+            XCTAssertEqual(b.referenceViews, a.referenceViews)
+            XCTAssertNotEqual(b.outMesh, a.outMesh)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: b.outMesh.path))
+            try writeMaps(b, mr: true)
+            XCTAssertEqual(try Data(contentsOf: b.outMesh), expected)
+            XCTAssertNotEqual(try Data(contentsOf: b.outMesh), old)
+            XCTAssertNil(store.commitPaintRun(b))
+            let current = try XCTUnwrap(store.project(id)?.currentGeneration)
+            XCTAssertNil(current.paintedNormalFileName)
+            XCTAssertEqual(current.paintPreservedUVRaw, false)
+            XCTAssertEqual(current.sourceShapeID, a.source.id)
+            XCTAssertEqual(store.project(id)?.generations.count, 3)
+            for (url, bytes) in historical { XCTAssertEqual(try Data(contentsOf: url), bytes) }
+            XCTAssertEqual(try Data(contentsOf: a.shapeMesh), shape)
+        }
+    }
+
+    func testMissingOriginalShapeFailsWithoutUsingOldPaint() throws {
+        let id = try makeShape(), a = try stagePaint(id, model: .smd, seed: 3)
+        try writeMaps(a, mr: true)
+        XCTAssertNil(store.commitPaintRun(a))
+        let paint = try Data(contentsOf: a.outMesh)
+        try FileManager.default.removeItem(at: a.shapeMesh)
+        XCTAssertThrowsError(try store.stagePaintRun(for: id)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("original Shape"))
+        }
+        XCTAssertEqual(try Data(contentsOf: a.outMesh), paint)
+        XCTAssertEqual(store.project(id)?.generations.count, 2)
+    }
+
+    func testCommitRejectsChangedNormalsEvenAtSameTriangleCount() throws {
+        let id = try makeShape(), a = try stagePaint(id, model: .trellis, seed: 7)
+        try writeMaps(a, mr: true)
+        var data = try Data(contentsOf: a.outMesh)
+        let n = Int(data.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        var bits = Float(0.25).bitPattern.littleEndian
+        let off = 8+n*12
+        withUnsafeBytes(of: &bits) { data.replaceSubrange(off..<off+4, with: $0) }
+        try data.write(to: a.outMesh)
+        XCTAssertNotNil(store.commitPaintRun(a))
+        XCTAssertEqual(store.project(id)?.generations.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: a.outMesh.path))
+    }
+
     // MARK: - commit
 
     func testPBRCommitRecordsMRAndSeed() throws {
@@ -229,6 +301,15 @@ final class ProjectStorePaintTests: XCTestCase {
         if case .texturedMesh? = reopened.currentViewerContent(for: project) {} else {
             XCTFail("expected legacy textured mesh")
         }
+        let fresh = try reopened.stagePaintRun(for: id)
+        XCTAssertEqual(fresh.source.id, staged.source.id)
+        XCTAssertEqual(fresh.shapeMesh, staged.shapeMesh)
+        XCTAssertEqual(fresh.settings.model, .trellis)
+        XCTAssertNotEqual(fresh.outMesh, staged.outMesh)
+        try UVReceiver.makeReceiver(source: fresh.shapeMesh, to: fresh.outMesh)
+        XCTAssertEqual(try Data(contentsOf: fresh.outMesh), try Data(contentsOf: staged.outMesh))
+        reopened.discardPaintRun(fresh)
+
     }
 
     /// A PBR run that finished without an MR map is rejected (not silently downgraded).

@@ -23,24 +23,27 @@ enum TrellisContract {
         return args
     }
 
-    /// Match triangle corner positions (including multiplicity) even when UV
-    /// seams introduce duplicate vertex indices. Fail before expensive inference.
-    static func sameSurface(_ source: MeshExporter.MeshData, _ receiver: MeshExporter.MeshData) -> Bool {
-        guard source.faceCount == receiver.faceCount else { return false }
-        func keys(_ mesh: MeshExporter.MeshData) -> [[UInt32]]? {
-            guard mesh.verts.allSatisfy(\.isFinite),
-                  mesh.indices.allSatisfy({ Int($0) < mesh.vertCount }) else { return nil }
-            func corner(_ i: UInt32) -> [UInt32] {
-                let j = Int(i) * 3
-                return mesh.verts[j..<j+3].map { $0 == 0 ? 0 : $0.bitPattern }
-            }
-            return stride(from: 0, to: mesh.indices.count, by: 3).map { f in
-                [corner(mesh.indices[f]), corner(mesh.indices[f+1]), corner(mesh.indices[f+2])]
-                    .sorted { $0.lexicographicallyPrecedes($1) }.flatMap { $0 }
-            }.sorted { $0.lexicographicallyPrecedes($1) }
+    /// The only permitted geometric change is xatlas seam duplication.
+    /// Compare each ordered triangle corner (including winding and normals),
+    /// not an unordered geometric surface that could hide a changed normal.
+    static func sameOrderedSurface(_ source: MeshExporter.MeshData, _ receiver: MeshExporter.MeshData) -> Bool {
+        guard source.faceCount == receiver.faceCount,
+              source.indices.count == receiver.indices.count else { return false }
+        func valid(_ mesh: MeshExporter.MeshData) -> Bool {
+            mesh.verts.count == mesh.vertCount * 3 && mesh.normals.count == mesh.vertCount * 3 &&
+            mesh.indices.count == mesh.faceCount * 3 &&
+            mesh.verts.allSatisfy(\.isFinite) && mesh.normals.allSatisfy(\.isFinite) &&
+            mesh.indices.allSatisfy { Int($0) < mesh.vertCount }
         }
-        guard let a = keys(source), let b = keys(receiver) else { return false }
-        return a == b
+        guard valid(source), valid(receiver) else { return false }
+        for (a, b) in zip(source.indices, receiver.indices) {
+            for k in 0..<3 {
+                let i = Int(a)*3+k, j = Int(b)*3+k
+                if source.verts[i].bitPattern != receiver.verts[j].bitPattern ||
+                    source.normals[i].bitPattern != receiver.normals[j].bitPattern { return false }
+            }
+        }
+        return true
     }
 
     static func progress(_ line: String) -> (Int, Int)? {
