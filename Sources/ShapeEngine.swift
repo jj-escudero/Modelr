@@ -101,24 +101,18 @@ final class ShapeEngine {
             guard let mesh else { onFinish(.failure("The model didn't produce a mesh.")); return }
             do {
                 let original = mesh.faces.count
-                let result = try ShapeMeshOptimizer.prepare(
-                    positions: mesh.vertices, faces: mesh.faces.map { SIMD3($0.0, $0.1, $0.2) },
-                    maximum: triangleLimit, isCancelled: { run.cancelled },
-                    progress: { onProgress($0, nil, nil) })
-                if run.cancelled { throw CancellationError() }
                 var final = mesh
-                final.vertices = result.positions
-                final.faces = result.faces.map { ($0.x, $0.y, $0.z) }
-                // The dense reference remains the original inference, even if
-                // the requested cap was disabled and only STEP 6 reduced it.
-                if (original != result.intermediateFaces || result.changed), let denseOutput {
-                    try ShapeMeshWriter.writeMesh(mesh, to: denseOutput)
+                if run.cancelled { throw CancellationError() }
+                if let maximum = triangleLimit, original > maximum {
+                    onProgress("Building mesh · limiting triangles", nil, nil)
+                    let result = try MeshDecimator.limit(positions: mesh.vertices,
+                        faces: mesh.faces.map { SIMD3($0.0, $0.1, $0.2) }, maximum: maximum)
+                    if run.cancelled { throw CancellationError() }
+                    if let denseOutput { try ShapeMeshWriter.writeMesh(mesh, to: denseOutput) }
+                    final.vertices = result.positions
+                    final.faces = result.faces.map { ($0.x, $0.y, $0.z) }
                 }
-                if let stats = result.stats {
-                    print("[shape geometry] \(result.intermediateFaces) → \(result.faces.count) triangles (target \(stats.target_faces), \(stats.collapses) collapses, \(stats.flips) flips, \(stats.reduce_seconds + stats.flip_seconds)s native)")
-                } else if result.usedFallback {
-                    print("[shape geometry] safe fallback: retained \(result.faces.count) capped triangles")
-                }
+                if run.cancelled { throw CancellationError() }
                 try ShapeMeshWriter.writeMesh(final, to: output)
                 onTriangleCounts(original, final.faces.count)
                 if run.cancelled {                                 // close the post-write cancel window

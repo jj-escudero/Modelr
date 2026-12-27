@@ -21,14 +21,20 @@ times below are measured in-app on an M4 Max (with mesh decimation before paint)
 
 In the Shape settings popover:
 
-- **Limit triangles** is optional (off by default). Choose a preset or type a maximum between 100 and 2,000,000. Modelr simplifies the generated mesh before UV unwrapping; if the cap cannot be reached safely, the run fails rather than committing an over-budget mesh.
-- **Generate texture automatically** runs the selected Paint model immediately after a successful Shape commit. Configure Paint quality first; both model weights must be installed. For Multiview, the four reference images generate the geometry, and the frontal image conditions diffusion. Paint can also project the four original views plus optional top and bottom views onto the final atlas.
-- Texture references are automatic; the original engines retain reference projection. The experimental TRELLIS.2 engine blends per-view texture-flow velocities using real mesh visibility instead. Both bake onto the saved low-poly receiver, not an archived dense Shape.
+- **Limit triangles** is optional (off by default). Choose a preset or type a maximum between 100 and 2,000,000. Modelr simplifies the generated mesh to the full requested budget before UV unwrapping (no additional 90% reduction or edge flips); if the cap cannot be reached safely, the run fails rather than committing an over-budget mesh.
+- **Generate texture automatically** runs the selected Paint model immediately after a successful Shape commit. Configure Paint quality first; both model weights must be installed. For Multiview, the frontal and available authentic lateral/rear references generate the geometry. Auto Paint requires the four or six authentic references accepted by the selected TRELLIS engine.
+- Both TRELLIS Paint engines blend per-view texture-flow velocities using real mesh visibility and bake onto the saved low-poly receiver, not an archived dense Shape. Editable quad export does not add a projection or a repaint.
 - The untextured and textured versions are saved separately. The viewport and version history show triangle counts; texture failure does not erase the committed shape.
 
 ## texture an existing mesh
 
 Use **Import Mesh** in the project sidebar (OBJ or binary GLB). Modelr creates a texture-only project with an immutable original mesh. Provide authentic front, left, back and right cutouts; top and bottom are used together when available. Paint creates a new version without regenerating or simplifying the source. Existing usable UVs are preserved; otherwise an atlas is unwrapped once. Static triangulated single-object/single-primitive GLBs (node transforms baked into positions) and OBJ triangles/quads are supported; rigged/animated/compressed or multi-object GLBs are rejected. Export with +Y up, +Z facing front.
+
+## editable quad export
+
+Use the viewport Export menu → **USD · editable quads + texture maps** to save an ASCII USD (`.usda`) with actual three- and four-corner polygons. This is a separate, deterministic export view: the original Shape, saved Paint receiver, triangle count, and GLB export remain triangulated and unchanged. Quad grouping preserves the source diagonals, avoids UV seams, and leaves unsuitable triangles alone. It uses the original Shape connectivity only if the selected receiver has exact ordered position and normal correspondence; older or imported paintings fall back conservatively to their own connectivity.
+
+For a painted USD, keep the companion albedo, metallic-roughness and optional normal PNGs beside it. The material uses USD Preview Surface (albedo sRGB, roughness G and metallic B in raw/linear MR). Open the USD in a DCC such as Blender (File → Import → Universal Scene Description); turn off subdivision if the importer offers it. Original triangulation provenance is stored in the USD custom attributes. A DCC may choose its own tessellation or compress custom normals; for the authoritative triangulated model, use the GLB. No new inference or repaint is performed when exporting quads.
 
 ## architecture!!
 

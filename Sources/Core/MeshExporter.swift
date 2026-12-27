@@ -2,7 +2,7 @@ import Foundation
 
 /// A user-pickable export format for the generated mesh.
 enum MeshExportFormat: String, CaseIterable, Identifiable {
-    case glb, obj, stl, ply
+    case glb, obj, stl, ply, usda
 
     var id: String { rawValue }
     var ext: String { rawValue }
@@ -12,6 +12,7 @@ enum MeshExportFormat: String, CaseIterable, Identifiable {
     var menuTitle: String {
         switch self {
         case .glb: return "GLB · 3D / AR / web (single file)"
+        case .usda: return "USD · editable quads + texture maps"
         case .obj: return "OBJ · mesh + material"
         case .stl: return "STL · geometry (3D printing)"
         case .ply: return "PLY · geometry data"
@@ -21,6 +22,7 @@ enum MeshExportFormat: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .glb: return "shippingbox"
+        case .usda: return "square.grid.3x3"
         case .obj: return "cube"
         case .stl: return "printer"
         case .ply: return "point.3.connected.trianglepath.dotted"
@@ -61,16 +63,19 @@ enum MeshExporter {
 
     /// Read `meshURL` (+ optional `texture` and `metallicRoughness`) and write
     /// `format` to `dest`. OBJ additionally writes a companion `.mtl` and `.png`
-    /// next to `dest`. `metallicRoughness` affects GLB only (§4.8: PBR GLB carries
-    /// albedo + metallic-roughness); the other formats have no standard slot for it.
+    /// next to `dest`. Editable USD writes real polygons and companion PNGs.
+    /// GLB and USD retain PBR maps; the legacy OBJ/STL/PLY behavior is unchanged.
     static func export(meshURL: URL, texture: URL?, metallicRoughness: URL? = nil, normal: URL? = nil,
-                       format: MeshExportFormat, to dest: URL) throws {
+                       format: MeshExportFormat, to dest: URL, sourceShape: URL? = nil) throws {
         let mesh = try read(meshURL: meshURL, textureURL: texture,
                             metallicRoughnessURL: metallicRoughness, normalURL: normal)
         switch format {
         case .stl: try encodeSTL(mesh).write(to: dest)
         case .ply: try encodePLY(mesh).write(to: dest)
         case .glb: try encodeGLB(mesh).write(to: dest)
+        case .usda:
+            let shape = sourceShape.flatMap { try? read(meshURL: $0, textureURL: nil) }
+            try QuadExport.write(mesh, source: shape, to: dest)
         case .obj:
             let dir = dest.deletingLastPathComponent()
             let base = dest.deletingPathExtension().lastPathComponent

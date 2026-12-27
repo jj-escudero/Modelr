@@ -141,6 +141,9 @@ enum SmokeRunner {
             throw fail("Multiview output or triangle limit invalid")
         }
         try MeshExporter.export(meshURL: mesh, texture: nil, format: .glb, to: outDir.appendingPathComponent("shape.glb"))
+        if env["MODELR_SMOKE_QUADS"] == "1" {
+            try MeshExporter.export(meshURL: mesh, texture: nil, format: .usda, to: outDir.appendingPathComponent("shape-quads.usda"))
+        }
         log("Shape exported \(faces) triangles; original \(gen.originalTriangleCountRaw ?? -1); generation \(gen.durationSeconds ?? -1)s")
         capture("shape-done")
     }
@@ -258,6 +261,11 @@ enum SmokeRunner {
         }
         let destination = outDir.appendingPathComponent("trellis.glb")
         try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, normal: normal, format: .glb, to: destination)
+        if env["MODELR_SMOKE_QUADS"] == "1" {
+            try MeshExporter.export(meshURL: mesh, texture: base, metallicRoughness: mr, normal: normal,
+                                    format: .usda, to: outDir.appendingPathComponent("trellis-quads.usda"),
+                                    sourceShape: store.shapeMeshURL(for: project))
+        }
         log("TRELLIS exported \(gen.triangleCountRaw ?? -1) triangles / seed \(gen.paintSeedRaw ?? 0)")
         capture("trellis-done")
     }
