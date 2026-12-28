@@ -306,7 +306,6 @@ final class ProjectStore {
         var project = Project(name: url.deletingPathExtension().lastPathComponent)
         project.importedMeshNameRaw = url.lastPathComponent
         project.shapeModel = .multiview // reference grid, not a shape-engine job
-        project.preserveImportedUV = geometry.uvs != nil
         let id = UUID(), dir = folder(for: project.id)
         let stem = "gen_\(id.uuidString)"
         let file = dir.appendingPathComponent(stem + ".mesh")
@@ -332,12 +331,6 @@ final class ProjectStore {
         project.selectedGenerationID = id
         projects.insert(project, at: 0); selection = project.id; save()
         return project
-    }
-
-    func setPreserveImportedUV(_ on: Bool, for id: Project.ID) {
-        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
-        projects[i].preserveImportedUV = on
-        save()
     }
 
     /// Remove the project and its folder. The runtime cancels any live jobs
@@ -568,6 +561,7 @@ final class ProjectStore {
         case projectMissing
         case noInputImage
         case noShapeMesh
+        case missingOriginalShape
         case missingViews
         case snapshotFailed(String)
 
@@ -576,6 +570,7 @@ final class ProjectStore {
             case .projectMissing: return "The project no longer exists."
             case .noInputImage: return "Add an image first."
             case .noShapeMesh: return "Generate a shape before painting."
+            case .missingOriginalShape: return "The original Shape for this version is missing. Paint needs the original geometry; no previous painted mesh will be reused."
             case .missingViews: return "Add the left, back and right images first."
             case .snapshotFailed(let what): return "Couldn't snapshot \(what) for this run."
             }
@@ -707,12 +702,10 @@ final class ProjectStore {
         /// The immutable shape generation being textured.
         let source: Generation
         let shapeMesh: URL
-        let receiverMesh: URL?
-        let receiverNormalName: String?
-        let preservedUV: URL?
         let triangleLimit: Int?
         let referenceViews: [String: URL]
         let ownedReferenceViews: [URL]
+        let ownsInputSnapshot: Bool
         let image: URL
         let outMesh: URL
         let outTexture: URL
@@ -733,32 +726,30 @@ final class ProjectStore {
         }
         let selected = sourceShapeID == nil ? project.currentGeneration :
             project.generations.first(where: { $0.id == sourceShapeID && $0.kind == .shape })
-        guard let current = selected else { throw StagingError.noShapeMesh }
+        guard let current = selected else {
+            throw sourceShapeID == nil ? StagingError.noShapeMesh : StagingError.missingOriginalShape
+        }
         let shape: Generation
         if current.kind == .shape {
             shape = current
         } else if let sid = current.sourceShapeID,
-                  let s = project.generations.first(where: { $0.id == sid }) {
+                  let s = project.generations.first(where: { $0.id == sid && $0.kind == .shape }) {
             shape = s
         } else {
-            throw StagingError.noShapeMesh
+            throw StagingError.missingOriginalShape
         }
         let dir = folder(for: id)
         let meshURL = dir.appendingPathComponent(shape.meshFileName)
         guard FileManager.default.fileExists(atPath: meshURL.path) else {
-            throw StagingError.noShapeMesh
+            throw StagingError.missingOriginalShape
         }
         guard let image = shape.isImported ? imageURL(for: project) : (inputURL(for: shape, in: id) ?? imageURL(for: project)) else {
             throw StagingError.noInputImage
         }
 
         let settings = settingsOverride ?? project.resolvedPaintSettings
-        let preservedUV = shape.isImported
-            ? shape.importedUVFileName.map { dir.appendingPathComponent($0) } : nil
-        if let uv = preservedUV {
-            guard FileManager.default.fileExists(atPath: uv.path) else { throw StagingError.snapshotFailed("the original UVs") }
-
-        }
+        // Original/imported UV sidecars remain immutable historical data, but
+        // every new Paint receives a fresh xatlas atlas from this Shape.
         let paintID = UUID()
         let outMesh = dir.appendingPathComponent("painted_\(paintID.uuidString).tmesh")
         let outTex = dir.appendingPathComponent("painted_\(paintID.uuidString)_texture.png")
@@ -775,10 +766,6 @@ final class ProjectStore {
             do { try FileManager.default.copyItem(at: image, to: copy); paintInput = copy }
             catch { throw StagingError.snapshotFailed("the paint input") }
         }
-        // A selected paint version owns its existing atlas. TRELLIS reuses that
-        // exact receiver while conditioning on the immutable original Shape.
-        let receiver = current.kind == .paint
-            ? dir.appendingPathComponent(current.meshFileName) : nil
         var references: [String: URL] = [:]
         var ownedReferences: [URL] = []
         if shape.isImported {
@@ -848,8 +835,8 @@ final class ProjectStore {
             throw StagingError.snapshotFailed("TRELLIS requires authentic front, left, back and right references")
         }
         return StagedPaintRun(project: id, paintID: paintID, source: shape,
-                              shapeMesh: meshURL, receiverMesh: receiver, receiverNormalName: receiver == nil ? nil : current.paintedNormalFileName, preservedUV: preservedUV,
-                              triangleLimit: shape.isImported ? nil : shape.triangleLimitRaw, referenceViews: references, ownedReferenceViews: ownedReferences, image: paintInput,
+                              shapeMesh: meshURL,
+                              triangleLimit: shape.isImported ? nil : shape.triangleLimitRaw, referenceViews: references, ownedReferenceViews: ownedReferences, ownsInputSnapshot: paintInput != image, image: paintInput,
                               outMesh: outMesh, outTexture: outTex, outMR: outMR,
                               settings: settings,
                               seed: UInt64(UInt32(truncatingIfNeeded: settings.seed ?? UInt64.random(in: 0...UInt64(UInt32.max)))),
@@ -881,14 +868,15 @@ final class ProjectStore {
         let src = staged.source
         let s = staged.settings
         let actual = MeshDecimator.triangleCount(at: staged.outMesh, textured: true)
-        if let receiver = staged.receiverMesh,
-           (try? Data(contentsOf: receiver)) != (try? Data(contentsOf: staged.outMesh)) {
-            discardPaintRun(staged)
-            return "Paint changed the existing UV receiver."
-        }
         if actual == nil || actual != MeshDecimator.triangleCount(at: staged.shapeMesh) {
             discardPaintRun(staged)
             return "TRELLIS changed the triangle count."
+        }
+        guard let original = try? MeshExporter.read(meshURL: staged.shapeMesh, textureURL: nil),
+              let painted = try? MeshExporter.read(meshURL: staged.outMesh, textureURL: staged.outTexture),
+              TrellisContract.sameOrderedSurface(original, painted) else {
+            discardPaintRun(staged)
+            return "Paint changed the original Shape's triangle order, positions or normals."
         }
         if src.isImported, let expected = src.triangleCountRaw,
            staged.triangleLimit.map({ $0 >= expected }) ?? true, actual != expected {
@@ -904,7 +892,7 @@ final class ProjectStore {
             modelRaw: src.modelRaw, quantRaw: src.quantRaw, steps: src.steps,
             removeBackground: src.removeBackground,
             meshFileName: staged.outMesh.lastPathComponent,
-            inputFileName: src.isImported ? staged.image.lastPathComponent : src.inputFileName,
+            inputFileName: staged.image.lastPathComponent,
             durationSeconds: Date().timeIntervalSince(staged.startedAt),
             guidanceRaw: src.guidanceRaw, octreeRaw: src.octreeRaw,
             seedRaw: src.seedRaw,
@@ -921,8 +909,10 @@ final class ProjectStore {
             paintSeedRaw: staged.seed)
         gen.importedOriginalFileName = src.importedOriginalFileName
         gen.importedUVFileName = src.importedUVFileName
-        gen.paintedNormalFileName = staged.receiverNormalName
-        gen.paintPreservedUVRaw = staged.preservedUV != nil || staged.receiverMesh != nil
+        // A normal map attached to an older atlas stays with that version.
+        // New paints start without one; the user can attach a new matching map.
+        gen.paintedNormalFileName = nil
+        gen.paintPreservedUVRaw = false
         gen.paintProjectedReferencesRaw = false
         gen.paintOcclusionRepairUsedRaw = false
         gen.paintDenseBakeUsedRaw = false
@@ -948,9 +938,9 @@ final class ProjectStore {
         try? FileManager.default.removeItem(at: staged.outTexture)
         try? FileManager.default.removeItem(at: staged.outMR)
         for url in staged.ownedReferenceViews { try? FileManager.default.removeItem(at: url) }
-        // Remove the per-run input snapshot only if we created one (it lives in
-        // the project folder with the painted_ prefix).
-        if staged.image.lastPathComponent.hasPrefix("painted_") {
+        // Delete only the snapshot this run actually created, never a
+        // historical image whose filename happens to start with painted_.
+        if staged.ownsInputSnapshot {
             try? FileManager.default.removeItem(at: staged.image)
         }
     }

@@ -102,14 +102,17 @@ final class ShapeEngine {
             do {
                 let original = mesh.faces.count
                 var final = mesh
+                if run.cancelled { throw CancellationError() }
                 if let maximum = triangleLimit, original > maximum {
                     onProgress("Building mesh · limiting triangles", nil, nil)
                     let result = try MeshDecimator.limit(positions: mesh.vertices,
                         faces: mesh.faces.map { SIMD3($0.0, $0.1, $0.2) }, maximum: maximum)
+                    if run.cancelled { throw CancellationError() }
                     if let denseOutput { try ShapeMeshWriter.writeMesh(mesh, to: denseOutput) }
                     final.vertices = result.positions
                     final.faces = result.faces.map { ($0.x, $0.y, $0.z) }
                 }
+                if run.cancelled { throw CancellationError() }
                 try ShapeMeshWriter.writeMesh(final, to: output)
                 onTriangleCounts(original, final.faces.count)
                 if run.cancelled {                                 // close the post-write cancel window
@@ -118,6 +121,10 @@ final class ShapeEngine {
                     onFinish(.failure("Cancelled")); return
                 }
                 onFinish(.success)
+            } catch is CancellationError {
+                try? FileManager.default.removeItem(at: output)
+                if let denseOutput { try? FileManager.default.removeItem(at: denseOutput) }
+                onFinish(.failure("Cancelled"))
             } catch {
                 onFinish(.failure("Couldn't write the mesh: \(error.localizedDescription)"))
             }

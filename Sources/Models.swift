@@ -196,7 +196,7 @@ struct Project: Identifiable, Codable, Hashable {
     var paintModelRaw: String?
     var paintSeedRaw: UInt64?
     var importedMeshNameRaw: String?
-    var preserveImportedUVRaw: Bool?
+    var preserveImportedUVRaw: Bool? // legacy project preference; retained only for decoding/history
 
     init(id: UUID = UUID(), name: String, createdAt: Date = Date()) {
         self.id = id
@@ -206,10 +206,6 @@ struct Project: Identifiable, Codable, Hashable {
 
     var isImportedMesh: Bool { importedMeshNameRaw != nil }
     var importedHasUV: Bool { generations.contains { $0.kind == .shape && $0.importedUVFileName != nil } }
-    var preserveImportedUV: Bool {
-        get { preserveImportedUVRaw ?? importedHasUV }
-        set { preserveImportedUVRaw = newValue }
-    }
 
     var removeBackground: Bool {
         get { removeBackgroundRaw ?? false }

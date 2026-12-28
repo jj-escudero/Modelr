@@ -13,19 +13,22 @@ final class TrellisContractTests: XCTestCase {
         refs["left"] = nil
         XCTAssertThrowsError(try TrellisContract.imageArguments(refs))
     }
-    func testSurfaceMatchIgnoresOnlyAtlasSeams() {
-        func mesh(_ vertices: [Float], _ faces: [UInt32]) -> MeshExporter.MeshData {
+    func testOrderedSurfaceMatchIgnoresOnlyAtlasSeams() {
+        func mesh(_ vertices: [Float], _ faces: [UInt32], normals: [Float]? = nil) -> MeshExporter.MeshData {
             .init(vertCount: vertices.count / 3, faceCount: faces.count / 3,
-                  verts: vertices, normals: [], uvs: nil, indices: faces,
+                  verts: vertices, normals: normals ?? Array(repeating: [Float(0),0,1], count: vertices.count/3).flatMap { $0 }, uvs: nil, indices: faces,
                   rawVerts: Data(), rawNormals: Data(), rawUVs: nil, rawFaces: Data(),
                   texturePNG: nil, metallicRoughnessPNG: nil, normalPNG: nil)
         }
         let source = mesh([0,0,0, 1,0,0, 0,1,0, 0,0,1], [0,1,2, 0,2,3])
         let target = mesh([0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,1,0, 0,0,1], [0,1,2, 3,4,5])
-        XCTAssertTrue(TrellisContract.sameSurface(source, target))
+        XCTAssertTrue(TrellisContract.sameOrderedSurface(source, target))
         let changed = mesh([0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,1,0, 0,0,2], [0,1,2, 3,4,5])
-        XCTAssertFalse(TrellisContract.sameSurface(source, changed))
-        XCTAssertFalse(TrellisContract.sameSurface(source, mesh(source.verts, [0,1,2])))
+        XCTAssertFalse(TrellisContract.sameOrderedSurface(source, changed))
+        XCTAssertFalse(TrellisContract.sameOrderedSurface(source, mesh(source.verts, [0,1,2])))
+        XCTAssertFalse(TrellisContract.sameOrderedSurface(source, mesh(source.verts, [0,2,1,0,2,3])))
+        XCTAssertFalse(TrellisContract.sameOrderedSurface(source, mesh(source.verts, [0,2,3,0,1,2])))
+        XCTAssertFalse(TrellisContract.sameOrderedSurface(source, mesh(source.verts, [0,1,2,0,2,3], normals: Array(repeating: 0.5, count: source.verts.count))))
     }
 
     func testOnlyTwoNativePaintEnginesAreSelectable() {

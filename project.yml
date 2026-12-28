@@ -10,6 +10,8 @@ packages:
     path: Packages/Hy3DMLX
   ModelrUV:
     path: Packages/ModelrUV
+  ModelrGeometry:
+    path: Packages/ModelrGeometry
 
 settings:
   base:
@@ -49,6 +51,8 @@ targets:
         product: Hy3DMLX
       - package: ModelrUV
         product: ModelrUV
+      - package: ModelrGeometry
+        product: ModelrGeometry
     settings:
       base:
         PRODUCT_NAME: Modelr Multiview
@@ -80,6 +84,8 @@ targets:
     dependencies:
       - package: ModelrUV
         product: ModelrUV
+      - package: ModelrGeometry
+        product: ModelrGeometry
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zimeng.ModelrMultiviewTests

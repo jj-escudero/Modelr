@@ -596,7 +596,7 @@ struct ProjectDetailView: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Export model (STL, GLB, OBJ, PLY)")
+                    .help("Export model (GLB, editable USD quads, OBJ, STL, PLY)")
                 }
                 Spacer()
             }
@@ -616,13 +616,17 @@ struct ProjectDetailView: View {
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.title = "Export \(format.ext.uppercased())"
+        if format == .usda {
+            panel.message = "Editable USD groups compatible faces into real quads. Keep the companion texture PNGs beside it. GLB keeps the original triangles."
+        }
+        let sourceShape = store.shapeMeshURL(for: project)
         panel.begin { response in
             guard response == .OK, let dest = panel.url else { return }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try MeshExporter.export(meshURL: meshURL, texture: texture,
                                             metallicRoughness: metallicRoughness, normal: normal,
-                                            format: format, to: dest)
+                                            format: format, to: dest, sourceShape: sourceShape)
                     DispatchQueue.main.async { NSWorkspace.shared.activateFileViewerSelecting([dest]) }
                 } catch {
                     DispatchQueue.main.async {
